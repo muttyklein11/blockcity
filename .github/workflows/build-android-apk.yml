@@ -27,6 +27,8 @@ jobs:
           mkdir -p app/src/main/assets/game/vendor
           cp index.html game.js engine3d.js app/src/main/assets/game/
           cp vendor/three.module.min.js vendor/three.core.min.js app/src/main/assets/game/vendor/
+      - name: Validate game JavaScript
+        run: node --check game.js && node --check engine3d.js
       - name: Build APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK build artifact

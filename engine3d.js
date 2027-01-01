@@ -139,6 +139,56 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   cable([[16.5*S,43,24*S+side*8],[17*S,43,24*S+side*8],[19.5*S,22,24*S+side*8],[22*S,43,24*S+side*8],[22.5*S,43,24*S+side*8]]);
   for(let x=17*S;x<=22*S;x+=18){const hanger=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,18,6),bridgeCable);hanger.position.set(x,15,24*S+side*8);bridge.add(hanger);}
  }
+
+ // REV19 harbor expansion: open water, Liberty Island, Statue of Liberty and working boat traffic.
+ const harbor=new THREE.Group();city.add(harbor);
+ const waterMat=new THREE.MeshStandardMaterial({color:0x176b91,roughness:.24,metalness:.24,transparent:false});
+ const waterGeo=new THREE.PlaneGeometry(2050,560,64,28);
+ const waterPos=waterGeo.attributes.position;
+ for(let i=0;i<waterPos.count;i++){const x=waterPos.getX(i),z=waterPos.getY(i);waterPos.setZ(i,Math.sin(x*.035)*.55+Math.cos(z*.045)*.38);}
+ waterGeo.computeVertexNormals();
+ const sea=new THREE.Mesh(waterGeo,waterMat);sea.rotation.x=-Math.PI/2;sea.position.set(756,-.28,1775);sea.receiveShadow=true;harbor.add(sea);
+ // Layered rocky island and landscaped promenade.
+ const islandMat=mat(0x77766c,.95),islandGrass=mat(0x315d3d,.98),islandPath=mat(0xb8ae91,.92);
+ const islandBase=new THREE.Mesh(new THREE.CylinderGeometry(45,52,5,48),islandMat);islandBase.position.set(1190,.5,1588);islandBase.scale.z=.78;islandBase.receiveShadow=true;islandBase.castShadow=true;harbor.add(islandBase);
+ const islandTop=new THREE.Mesh(new THREE.CylinderGeometry(41,45,1.2,48),islandGrass);islandTop.position.set(1190,3.2,1588);islandTop.scale.z=.78;harbor.add(islandTop);
+ const promenade=new THREE.Mesh(new THREE.TorusGeometry(35,1.2,8,64),islandPath);promenade.rotation.x=Math.PI/2;promenade.position.set(1190,3.9,1588);promenade.scale.z=.78;harbor.add(promenade);
+ // Statue of Liberty: pedestal, robe, tablet, raised arm, torch and seven crown rays.
+ const liberty=new THREE.Group();liberty.position.set(1190,3.8,1588);harbor.add(liberty);
+ const copper=mat(0x4f8b7a,.58,.22),copperLight=mat(0x72a18d,.5,.2),stone=mat(0x9b9b91,.82,.08),torchGold=mat(0xc49b48,.4,.62);
+ const pedestal=new THREE.Mesh(new THREE.BoxGeometry(19,17,19),stone);pedestal.position.y=8.5;pedestal.castShadow=true;liberty.add(pedestal);
+ const plinth=new THREE.Mesh(new THREE.BoxGeometry(15,5,15),stone);plinth.position.y=19;liberty.add(plinth);
+ const robe=new THREE.Mesh(new THREE.CylinderGeometry(5.2,7.2,22,12),copper);robe.position.y=32;robe.castShadow=true;liberty.add(robe);
+ const shoulder=new THREE.Mesh(new THREE.SphereGeometry(5.2,14,12),copperLight);shoulder.position.set(0,44,0);liberty.add(shoulder);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(3.6,16,12),copper);head.position.set(0,50,0);liberty.add(head);
+ const neck=new THREE.Mesh(new THREE.CylinderGeometry(2.1,2.5,3.2,10),copper);neck.position.y=46.5;liberty.add(neck);
+ const crownBase=new THREE.Mesh(new THREE.CylinderGeometry(4.2,3.6,2.2,12),copper);crownBase.position.y=53;liberty.add(crownBase);
+ for(let k=0;k<7;k++){const a=k*Math.PI*2/7;const ray=new THREE.Mesh(new THREE.ConeGeometry(.55,5.8,6),copperLight);ray.position.set(Math.cos(a)*3.5,56,Math.sin(a)*3.5);ray.rotation.z=Math.cos(a)*-.55;ray.rotation.x=Math.sin(a)*.55;liberty.add(ray);}
+ const tablet=new THREE.Mesh(new THREE.BoxGeometry(3.4,5.2,.9),copperLight);tablet.position.set(-5,37,1.2);tablet.rotation.z=-.12;liberty.add(tablet);
+ const arm=new THREE.Mesh(new THREE.CylinderGeometry(1.65,2,17,10),copper);arm.position.set(7,48,0);arm.rotation.z=-.68;liberty.add(arm);
+ const forearm=new THREE.Mesh(new THREE.CylinderGeometry(1.35,1.55,10,10),copperLight);forearm.position.set(12,55,0);forearm.rotation.z=-.15;liberty.add(forearm);
+ const torchStem=new THREE.Mesh(new THREE.CylinderGeometry(.65,.85,7,8),copper);torchStem.position.set(13,63,0);liberty.add(torchStem);
+ const flame=new THREE.Mesh(new THREE.SphereGeometry(2.1,12,10),torchGold);flame.scale.set(.7,1.6,.7);flame.position.set(13,68,0);liberty.add(flame);
+ const torchPlate=new THREE.Mesh(new THREE.CylinderGeometry(2.6,1.5,1.2,10),torchGold);torchPlate.position.set(13,65,0);liberty.add(torchPlate);
+ // Ferries and harbor boats with recognizable hulls, decks, cabins and wakes.
+ const boatMat=mat(0xf1eee3,.38,.16),ferryRed=mat(0xb64032,.48,.18),ferryGlass=mat(0x31566a,.22,.35),wakeMat=new THREE.MeshBasicMaterial({color:0xb7dce6,transparent:true,opacity:.34});
+ const boats=[];
+ function makeBoat(x,z,scale,kind,phase){
+  const boat=new THREE.Group();boat.position.set(x,0,z);boat.scale.setScalar(scale);harbor.add(boat);
+  const hullShape=new THREE.Shape();hullShape.moveTo(-5,-2);hullShape.lineTo(5,-2);hullShape.lineTo(3.8,1.6);hullShape.lineTo(-3.8,1.6);hullShape.closePath();
+  const hull=new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape,{depth:1.5,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.18,bevelThickness:.18}),kind==='ferry'?ferryRed:boatMat);
+  hull.rotation.x=-Math.PI/2;hull.position.y=.8;hull.castShadow=true;boat.add(hull);
+  const deck=new THREE.Mesh(new THREE.BoxGeometry(6.7,.35,3.8),boatMat);deck.position.set(0,2,0);boat.add(deck);
+  const cabin=new THREE.Mesh(new THREE.BoxGeometry(4.1,2.2,2.8),kind==='ferry'?boatMat:mat(0x6c777c,.55));cabin.position.set(-.3,3.1,0);boat.add(cabin);
+  for(let wx=-1.65;wx<=1.66;wx+=1.1){const win=new THREE.Mesh(new THREE.BoxGeometry(.75,.7,.08),ferryGlass);win.position.set(wx,3.25,1.43);boat.add(win);}
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(4.5,.22,3.1),boatMat);roof.position.set(-.3,4.25,0);boat.add(roof);
+  const mast=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,2.5,6),mat(0x555b5c));mast.position.set(2,5.2,0);boat.add(mast);
+  const wake=new THREE.Mesh(new THREE.ConeGeometry(2.2,11,16),wakeMat);wake.rotation.x=Math.PI/2;wake.position.set(-7,.18,0);wake.scale.set(1,.12,.65);boat.add(wake);
+  boats.push({group:boat,baseX:x,baseZ:z,phase,speed:kind==='ferry'?.00075:.00048,range:kind==='ferry'?75:48});
+ }
+ makeBoat(970,1695,2.2,'ferry',0);makeBoat(1390,1720,1.55,'ferry',2.2);makeBoat(1080,1810,1.05,'work',4.1);makeBoat(1510,1635,.9,'work',1.3);
+ const buoyMat=mat(0xd84a36,.5,.12);
+ for(let k=0;k<12;k++){const buoy=new THREE.Mesh(new THREE.SphereGeometry(.7,8,6),buoyMat);buoy.position.set(1020+k*27,1.1,1650+Math.sin(k*.7)*17);buoy.scale.y=1.5;harbor.add(buoy);}
  for(const [groupKey,items] of bodyGroups){
   const [type,district]=groupKey.split(':');
   const districtColor=district==='midtown'?0x526b7d:district==='financial'?0x77766f:district==='brooklyn'?0x9a5944:district==='queens'?0x8b7662:null;
@@ -293,6 +343,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   const d=car?13+Math.abs(car.v||0)*.18:10,h=car?8:7.5;
   camera.position.set(target.x-Math.sin(yaw)*d,altitude+h,target.z-Math.cos(yaw)*d);
   camera.lookAt(target.x+Math.sin(yaw)*2,altitude*.92+1,target.z+Math.cos(yaw)*2);
+  for(const boat of boats){const drift=time*boat.speed+boat.phase;boat.group.position.x=boat.baseX+Math.sin(drift)*boat.range;boat.group.position.z=boat.baseZ+Math.cos(drift*.72)*12;boat.group.position.y=.35+Math.sin(time*.035+boat.phase)*.22;boat.group.rotation.y=Math.atan2(Math.cos(drift)*boat.range*boat.speed,-Math.sin(drift*.72)*8*boat.speed);}
   const day=Math.max(.08,daylight);
   const weatherPhase=(time%210),raining=weatherPhase>132&&weatherPhase<178;
   asphalt.roughness=raining?.34:.96;asphalt.metalness=raining?.16:0;

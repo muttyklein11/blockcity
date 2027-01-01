@@ -27,7 +27,7 @@ function collide(o,r){let hit=false;
   const px=clamp(o.x,c.x0,c.x1),pz=clamp(o.z,c.z0,c.z1),ex=o.x-px,ez=o.z-pz,d=Math.hypot(ex,ez);
   if(d<r){hit=true;if(d>1e-4){o.x=px+ex/d*r;o.z=pz+ez/d*r}else{const a=o.x-c.x0,b=c.x1-o.x,e=o.z-c.z0,f=c.z1-o.z,m=Math.min(a,b,e,f);
     if(m===a)o.x=c.x0-r;else if(m===b)o.x=c.x1+r;else if(m===e)o.z=c.z0-r;else o.z=c.z1+r}}}}
- const lo=-H+r,hi=SIZE+H-r;if(o.x<lo||o.x>hi||o.z<lo||o.z>hi){o.x=clamp(o.x,lo,hi);o.z=clamp(o.z,lo,hi);hit=true}
+ const lo=-H+r,hi=SIZE+H-r,zHi=SIZE+700-r;if(o.x<lo||o.x>hi||o.z<lo||o.z>zHi){o.x=clamp(o.x,lo,hi);o.z=clamp(o.z,lo,zHi);hit=true}
  return hit}
 function wallDist(x,z,dx,dz,max){for(let t=.5;t<max;t+=.5){const px=x+dx*t,pz=z+dz*t;for(const c of near(px,pz))if(px>c.x0&&px<c.x1&&pz>c.z0&&pz<c.z1)return t}return max}
 const los=(a,b)=>{const d=dist(a,b);return d<1||wallDist(a.x,a.z,(b.x-a.x)/d,(b.z-a.z)/d,d)>=d};

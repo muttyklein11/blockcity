@@ -13,7 +13,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  scene.fog=new THREE.Fog(0x8daac8,170,650);
  const camera=new THREE.PerspectiveCamera(64,1,.1,1000);
  const hemi=new THREE.HemisphereLight(0xc5dcff,0x343126,1.35);scene.add(hemi);
- const sun=new THREE.DirectionalLight(0xffedcf,2.2);sun.position.set(-130,190,95);sun.castShadow=true;
+ const sun=new THREE.DirectionalLight(0xffedcf,2.2);sun.position.set(620,190,850);sun.target.position.set(756,0,756);sun.castShadow=true;
  sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;
  sun.shadow.camera.near=1;sun.shadow.camera.far=500;sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun);scene.add(sun.target);
  const city=new THREE.Group();scene.add(city);
@@ -76,7 +76,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.7,1),leafMats[(Math.random()*leafMats.length)|0]);crown.position.y=3.1;crown.scale.set(1,1.25,1);crown.castShadow=true;g.add(crown);city.add(g);
  }
  // Street trees placed consistently along the wide sidewalks.
- for(let i=0;i<=N;i++)for(let t=20;t<SIZE;t+=34){if(t%S<10)continue;makeTree(i*S-10,t,.75);makeTree(i*S+10,t,.75)}
+ for(let i=0;i<=N;i++)for(let t=35;t<SIZE;t+=105){makeTree(i*S-10,t,.72);makeTree(i*S+10,t,.72)}
  const dynamic=new Map();
  const wheelGeo=new THREE.CylinderGeometry(.43,.43,.28,12);wheelGeo.rotateZ(Math.PI/2);
  const tire=mat(0x101214,.95),rim=mat(0x9ba4aa,.32,.78);
@@ -122,9 +122,9 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   const active=new Set();
   for(const c of cars){if(Math.abs(c.x-target.x)>115||Math.abs(c.z-target.z)>115)continue;active.add(c);const g=get(c,'car');g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.a;g.visible=!c.dead}
   for(const p of peds){if(Math.abs(p.x-target.x)>95||Math.abs(p.z-target.z)>95||p.state==='dead')continue;active.add(p);const g=get(p,'ped');g.position.set(p.x,0,p.z);g.rotation.y=p.a;g.visible=true}
+  if(!player.car){active.add(player);const g=get(player,'ped');g.position.set(player.x,0,player.z);g.rotation.y=player.a;g.visible=true}
   clearMissing(active);
   for(const c of cars){const g=dynamic.get(c);if(g&&c.kind==='bike')g.scale.set(.65,.75,.8)}
-  if(!player.car){const g=get(player,'ped');g.position.set(player.x,0,player.z);g.rotation.y=player.a;g.visible=true;active.add(player)}
   const old=scene.getObjectByName('transients');if(old)scene.remove(old);
   const trans=new THREE.Group();trans.name='transients';scene.add(trans);
   for(const r of rockets){const m=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,.9,8),projectileMat);m.position.set(r.x,r.y||1.3,r.z);m.rotation.x=Math.PI/2;m.rotation.z=r.a;trans.add(m)}

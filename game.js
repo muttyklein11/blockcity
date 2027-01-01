@@ -27,7 +27,7 @@ function collide(o,r){let hit=false;
   const px=clamp(o.x,c.x0,c.x1),pz=clamp(o.z,c.z0,c.z1),ex=o.x-px,ez=o.z-pz,d=Math.hypot(ex,ez);
   if(d<r){hit=true;if(d>1e-4){o.x=px+ex/d*r;o.z=pz+ez/d*r}else{const a=o.x-c.x0,b=c.x1-o.x,e=o.z-c.z0,f=c.z1-o.z,m=Math.min(a,b,e,f);
     if(m===a)o.x=c.x0-r;else if(m===b)o.x=c.x1+r;else if(m===e)o.z=c.z0-r;else o.z=c.z1+r}}}}
- const lo=-H+r,hi=SIZE+H-r;if(o.x<lo||o.x>hi||o.z<lo||o.z>hi){o.x=clamp(o.x,lo,hi);o.z=clamp(o.z,lo,hi);hit=true}
+ const lo=-H+r,hi=SIZE+H-r,zHi=SIZE+700-r;if(o.x<lo||o.x>hi||o.z<lo||o.z>zHi){o.x=clamp(o.x,lo,hi);o.z=clamp(o.z,lo,zHi);hit=true}
  return hit}
 function wallDist(x,z,dx,dz,max){for(let t=.5;t<max;t+=.5){const px=x+dx*t,pz=z+dz*t;for(const c of near(px,pz))if(px>c.x0&&px<c.x1&&pz>c.z0&&pz<c.z1)return t}return max}
 const los=(a,b)=>{const d=dist(a,b);return d<1||wallDist(a.x,a.z,(b.x-a.x)/d,(b.z-a.z)/d,d)>=d};
@@ -52,10 +52,12 @@ function buildWorld(){
   '7,2':['hosp','food','gun','bank'],'2,7':['cop','job','club','food'],'7,7':['bank','gun','hosp','food'],'4,5':['food','home','job','home'],'8,0':['club','gun','home','food']};
  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
   const x0=i*S+H,z0=j*S+H,w=S-W,cx=x0+w/2,cz=z0+w/2;if(isAir(i,j))continue;
-  const g=part(cx,cz),low=g;blocks.push({x0,z0,w});
+  const centralPark=i>=12&&i<=15&&j>=11&&j<=16;
+  const g=part(cx,cz),low=g;blocks.push({x0,z0,w,park:centralPark});
   addBox(g,cx,.02,cz,w,.1,w,walk);
   const pad=i===PAD.i&&j===PAD.j;
   if(pad){addBox(g,cx,.09,cz,26,.04,26,[.3,.3,.33]);addBox(g,cx,.12,cz,2,.02,14,white);addBox(g,cx-5,.12,cz,2,.02,14,white);addBox(g,cx+5,.12,cz,2,.02,14,white);addBox(g,cx,.13,cz,10,.02,2,white);continue}
+  if(centralPark){addBox(g,cx,.09,cz,w-5,.05,w-5,[.18,.43,.22]);addBox(g,cx,.13,cz,3,.03,w-7,[.72,.65,.49]);addBox(g,cx,.14,cz,w-7,.03,3,[.72,.65,.49]);continue}
   if(!special[i+','+j]&&(i+2*j)%6===1)special[i+','+j]=[['gun','food','home','home'],['hosp','home','cop','food'],['club','bank','food','home'],['job','home','gun','home']][i%4];
   const park=!special[i+','+j]&&(i*7+j*3)%9===4;
   if(park){addBox(g,cx,.09,cz,w-6,.04,w-6,[.3,.62,.3]);addBox(g,cx,.13,cz,w-6,.02,3,[.75,.68,.5]);
@@ -64,7 +66,10 @@ function buildWorld(){
    continue}
   for(let q=0;q<4;q++){
    const bx=x0+(q%2?29.5:10.5),bz=z0+(q>1?29.5:10.5),type=(special[i+','+j]||[])[q]||'home';
-   building(g,low,bx,bz,R(13,14.6),R(12,14),q>1?1:-1,type)}
+   building(g,low,bx,bz,R(13,14.6),R(12,14),q>1?1:-1,type);
+   const landmark=(i===14&&j===8&&q===0)?'empire':(i===14&&j===20&&q===0)?'one-world':(i===22&&j===5&&q===0)?'unisphere':null;
+   if(landmark)buildings[buildings.length-1].landmark=landmark;
+  }
   for(const [lxp,lzp] of [[1,1],[w-1,1],[1,w-1],[w-1,w-1]]){const px=x0+lxp,pz=z0+lzp;
    addBox(low,px,2.5,pz,.25,5,.25,[.2,.2,.22]);addBox(low,px,5.1,pz,.8,.35,.8,[1,.95,.6]);addCol(px,pz,.3,.3)}
  }
@@ -75,7 +80,10 @@ function buildWorld(){
  base=mesh(bg);chunks=[...parts.values()].map(c=>({x:c.x,z:c.z,mesh:mesh(c.v)}));
 }
 function building(g,low,x,z,w,d,face,type){
- const col=TYPES[type][1]||pick(WALLS),T=.5,HH=3.2,door=3.4,h=type==='home'?R(7,22):type==='bank'?11:7.5;
+ const col=TYPES[type][1]||pick(WALLS),T=.5,HH=3.2,door=3.4;
+ const gx=Math.floor(x/S),gz=Math.floor(z/S);
+ const district=(gx>=12&&gx<=16&&gz>=6&&gz<=10)?'midtown':(gx>=11&&gx<=16&&gz>=18&&gz<=23)?'financial':(gx>=17&&gz>=8&&gz<=22)?'brooklyn':(gx>=18&&gz<=7)?'queens':'outer';
+ const h=district==='midtown'?R(30,82):district==='financial'?R(24,58):district==='brooklyn'?(type==='home'?R(8,18):R(12,25)):district==='queens'?(type==='home'?R(7,16):R(10,23)):(type==='home'?R(7,22):type==='bank'?11:7.5);
  const front=z+face*(d/2-T/2),back=z-face*(d/2-T/2),side=(w-door)/2;
  const wall=(px,pz,sx,sz,c)=>{addBox(low,px,HH/2,pz,sx,HH,sz,c);addCol(px,pz,sx,sz)};
  addBox(g,x,.1,z,w,.08,d,type==='hosp'?[.75,.85,.85]:type==='club'?[.18,.12,.25]:[.55,.42,.3]);
@@ -98,7 +106,7 @@ function building(g,low,x,z,w,d,face,type){
  addBox(up,x,HH+(h-HH)/2,z,w,h-HH,d,col);addBox(up,x,h+.2,z,w+.4,.4,d+.4,dark);
  for(let y=5;y<h-1;y+=3){for(let k=-w/2+2;k<w/2-1;k+=3){const c=Math.random()<.3?[1,.92,.55]:[.25,.38,.55];addBox(up,x+k,y,z+d/2,1.4,1.6,.08,c);addBox(up,x+k,y,z-d/2,1.4,1.6,.08,c)}}
  addBox(up,x,HH+.35,z+face*(d/2+.5),door+2,.3,1.2,dark);
- buildings.push({x,z,w,d,h,face,type,name:TYPES[type][0],mesh:mesh(up),doorz:z+face*d/2});
+ buildings.push({x,z,w,d,h,face,type,district,name:TYPES[type][0],mesh:mesh(up),doorz:z+face*d/2});
 }
 function white(){return[.93,.93,.96]}
 const inside=o=>buildings.find(b=>Math.abs(o.x-b.x)<b.w/2&&Math.abs(o.z-b.z)<b.d/2);
@@ -544,4 +552,4 @@ document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspe
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 /* revision tag: bump on every upload */
-{const v=document.createElement('div');v.textContent='REV 17 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}
+{const v=document.createElement('div');v.textContent='REV 21 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}

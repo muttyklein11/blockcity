@@ -28,7 +28,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  }
  const mat=(color,roughness=.82,metalness=0,map=null)=>new THREE.MeshStandardMaterial({color,roughness,metalness,map});
  const asphalt=mat(0xffffff,.96,0,surfaceTexture(0x242a30,0x8a9296,1500)),sidewalk=mat(0xffffff,.94,0,surfaceTexture(0x777b79,0xc1c2bb,1100)),grass=mat(0xffffff,1,0,surfaceTexture(0x315b38,0x71914d,1200)),line=mat(0xe4d39b),concrete=mat(0xffffff,.9,0,surfaceTexture(0x777d80,0xb8b9b5,700));
- const ground=new THREE.Mesh(new THREE.PlaneGeometry(1900,1900),grass);ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;city.add(ground);
+ const ground=new THREE.Mesh(new THREE.PlaneGeometry(1900,2700),grass);ground.rotation.x=-Math.PI/2;ground.position.set(756,-.12,1050);ground.receiveShadow=true;city.add(ground);
  const roadGeo=new THREE.BoxGeometry(14,.12,54),walkGeo=new THREE.BoxGeometry(20,.16,54);
  const roadMat=asphalt,walkMat=sidewalk;
  const N=28,S=54,SIZE=N*S;
@@ -47,13 +47,15 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  }
  dashes.count=di;dashes.instanceMatrix.needsUpdate=true;city.add(dashes);
  const bodyGeo=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.BoxGeometry(1,1,1);
- const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[];
+ const bodyGroups=new Map(),landmarkBuildings=[],roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[];
  const windowPositions=[];
  const typeColors={gun:0x9a5a43,food:0xb8874c,hosp:0xbacbd0,bank:0x8c887d,job:0x527b78,cop:0x52637d,club:0x54405f,home:0x777d88};
  const glassMat=mat(0x29465d,.24,.32),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
  for(const b of buildings){
-  if(!bodyGroups.has(b.type))bodyGroups.set(b.type,[]);
-  bodyGroups.get(b.type).push(b);
+  if(b.landmark){landmarkBuildings.push(b);continue;}
+  const groupKey=b.type+':'+(b.district||'outer');
+  if(!bodyGroups.has(groupKey))bodyGroups.set(groupKey,[]);
+  bodyGroups.get(groupKey).push(b);
   roofItems.push({x:b.x,y:b.h+.22,z:b.z,sx:b.w+.5,sy:.45,sz:b.d+.5});
   doorItems.push({x:b.x,y:1.5,z:b.z+(b.face||1)*(b.d/2+.08),sx:2.5,sy:2.9,sz:.16});
   signItems.push({x:b.x,y:3.9,z:b.z+(b.face||1)*(b.d/2+.08),sx:Math.min(b.w-1,8),sy:.85,sz:.18});
@@ -70,6 +72,39 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
    for(let z=-b.d/2+1.7;z<b.d/2-1;z+=3.05)windowPositions.push([b.x+b.w/2+.035,y,b.z+z],[b.x-b.w/2-.035,y,b.z+z]);
   }
  }
+
+ // Recognizable NYC skyline landmarks, placed on reserved building footprints.
+ const landmarkStone=mat(0x9a9b98,.78,.12),landmarkDark=mat(0x333b43,.55,.42),landmarkGlass=mat(0x47718a,.22,.42),libertyGreen=mat(0x4d8877,.62,.18),gold=mat(0xb89b61,.48,.65);
+ function landmarkBox(parent,x,y,z,sx,sy,sz,material){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+ for(const b of landmarkBuildings){
+  const group=new THREE.Group();group.position.set(b.x,0,b.z);city.add(group);
+  if(b.landmark==='empire'){
+   landmarkBox(group,0,9,0,b.w,b.h*.32,b.d,landmarkStone);
+   landmarkBox(group,0,b.h*.48,0,b.w*.72,b.h*.25,b.d*.72,landmarkStone);
+   landmarkBox(group,0,b.h*.72,0,b.w*.48,b.h*.2,b.d*.48,landmarkStone);
+   landmarkBox(group,0,b.h*.86,0,b.w*.25,b.h*.12,b.d*.25,landmarkStone);
+   const spire=new THREE.Mesh(new THREE.ConeGeometry(.85,24,8),gold);spire.position.y=b.h+12;group.add(spire);
+   for(let y=5;y<b.h*.78;y+=5){const band=landmarkBox(group,0,y,0,b.w*.9,.16,b.d*.9,landmarkDark);band.material=landmarkStone;}
+  }else if(b.landmark==='one-world'){
+   const base=landmarkBox(group,0,b.h*.43,0,b.w*.9,b.h*.86,b.d*.9,landmarkGlass);
+   base.scale.x=.82;base.scale.z=.82;
+   const taper=new THREE.Mesh(new THREE.CylinderGeometry(b.w*.43,b.w*.46,b.h*.24,8),landmarkGlass);taper.position.y=b.h*.86;group.add(taper);
+   const spire=new THREE.Mesh(new THREE.CylinderGeometry(.18,.8,34,8),landmarkDark);spire.position.y=b.h+18;group.add(spire);
+   for(let y=8;y<b.h*.78;y+=6)landmarkBox(group,0,y,0,b.w*.88,.12,b.d*.88,landmarkDark);
+  }else if(b.landmark==='liberty'){
+   const pedestal=landmarkBox(group,0,7,0,b.w*.9,14,b.d*.9,landmarkStone);
+   const body=new THREE.Mesh(new THREE.CylinderGeometry(2.8,4.2,19,10),libertyGreen);body.position.y=24;group.add(body);
+   const head=new THREE.Mesh(new THREE.SphereGeometry(3.1,12,10),libertyGreen);head.position.set(0,36,0);group.add(head);
+   const crown=new THREE.Mesh(new THREE.ConeGeometry(2.6,5,7),libertyGreen);crown.position.set(0,40,0);group.add(crown);
+   const arm=new THREE.Mesh(new THREE.CylinderGeometry(.65,.9,18,8),libertyGreen);arm.position.set(5,34,0);arm.rotation.z=-.35;group.add(arm);
+   const torch=new THREE.Mesh(new THREE.SphereGeometry(1.5,10,8),gold);torch.position.set(8,43,0);group.add(torch);
+  }else if(b.landmark==='unisphere'){
+   const ringMat=mat(0xaeb9bd,.32,.82);
+   for(let k=0;k<3;k++){const ring=new THREE.Mesh(new THREE.TorusGeometry(10+k*1.2,.18,8,64),ringMat);ring.rotation.x=Math.PI/2;ring.rotation.y=k*.65;ring.position.y=15;group.add(ring)}
+   const globe=new THREE.Mesh(new THREE.SphereGeometry(8,20,14),landmarkDark);globe.position.y=15;group.add(globe);
+   const axis=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,29,8),ringMat);axis.position.y=15;group.add(axis);
+  }
+ }
  const dummy=new THREE.Object3D();
  function addInstances(items,geometry,material,scaleFromItem=true){
   if(!items.length)return;
@@ -77,9 +112,98 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   items.forEach((it,i)=>{dummy.position.set(it.x,it.y,it.z);dummy.rotation.set(0,0,0);dummy.scale.set(it.sx,it.sy,it.sz);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix)});
   inst.instanceMatrix.needsUpdate=true;inst.castShadow=true;inst.receiveShadow=true;city.add(inst);
  }
- for(const [type,items] of bodyGroups){
-  const base=typeColors[type]||0x777d88;
-  const facade=mat(0xffffff,.9,0,surfaceTexture(base,0xe8e2d8,650));
+ // Central Park: continuous green blocks, walking paths, pond and park trees.
+ const parkBlocks=blocks.filter(b=>b.park);
+ if(parkBlocks.length){
+  const parkMat=mat(0xffffff,1,0,surfaceTexture(0x315f38,0x83a85b,1800));
+  const pathMat=mat(0xffffff,.96,0,surfaceTexture(0xb8ad91,0xd8cfb5,700));
+  addInstances(parkBlocks.map(b=>({x:b.x0+b.w/2,y:.12,z:b.z0+b.w/2,sx:b.w-3,sy:.16,sz:b.w-3})),bodyGeo,parkMat);
+  const paths=[];
+  for(const b of parkBlocks){const cx=b.x0+b.w/2,cz=b.z0+b.w/2;paths.push({x:cx,y:.22,z:cz,sx:3.2,sy:.08,sz:b.w-8},{x:cx,y:.23,z:cz,sx:b.w-8,sy:.08,sz:3.2});}
+  addInstances(paths,bodyGeo,pathMat);
+  const pondMat=new THREE.MeshStandardMaterial({color:0x397f9c,roughness:.2,metalness:.18});
+  const pond=new THREE.Mesh(new THREE.CircleGeometry(1,40),pondMat);pond.rotation.x=-Math.PI/2;pond.position.set(13.5*S,.27,13.5*S);pond.scale.set(17,10,1);city.add(pond);
+ }
+ // NYC-style suspension bridge landmark on the Brooklyn waterfront.
+ const bridge=new THREE.Group();city.add(bridge);
+ const bridgeDeck=mat(0x343b43,.78,.45),bridgeSteel=mat(0x76513b,.58,.65),bridgeCable=mat(0x252b31,.48,.72);
+ const deck=new THREE.Mesh(new THREE.BoxGeometry(330,1.2,19),bridgeDeck);deck.position.set(19.5*S,5,24*S);deck.castShadow=true;deck.receiveShadow=true;bridge.add(deck);
+ const towerXs=[17*S,22*S];
+ for(const tx of towerXs){
+  for(const side of [-1,1]){const leg=new THREE.Mesh(new THREE.BoxGeometry(2.2,38,2.2),bridgeSteel);leg.position.set(tx,23,24*S+side*8);bridge.add(leg);}
+  const cross=new THREE.Mesh(new THREE.BoxGeometry(13,2.5,2.5),bridgeSteel);cross.position.set(tx,37,24*S);bridge.add(cross);
+  const upper=new THREE.Mesh(new THREE.BoxGeometry(13,1.8,2),bridgeSteel);upper.position.set(tx,42,24*S);bridge.add(upper);
+ }
+ function cable(points){const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,48,.34,7,false),bridgeCable);bridge.add(mesh);}
+ for(const side of [-1,1]){
+  cable([[16.5*S,43,24*S+side*8],[17*S,43,24*S+side*8],[19.5*S,22,24*S+side*8],[22*S,43,24*S+side*8],[22.5*S,43,24*S+side*8]]);
+  for(let x=17*S;x<=22*S;x+=18){const hanger=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,18,6),bridgeCable);hanger.position.set(x,15,24*S+side*8);bridge.add(hanger);}
+ }
+
+ // REV19 harbor expansion: open water, Liberty Island, Statue of Liberty and working boat traffic.
+ const harbor=new THREE.Group();city.add(harbor);
+ const waterMat=new THREE.MeshStandardMaterial({color:0x176b91,roughness:.24,metalness:.24,transparent:false});
+ const waterGeo=new THREE.PlaneGeometry(2050,560,64,28);
+ const waterPos=waterGeo.attributes.position;
+ for(let i=0;i<waterPos.count;i++){const x=waterPos.getX(i),z=waterPos.getY(i);waterPos.setZ(i,Math.sin(x*.035)*.55+Math.cos(z*.045)*.38);}
+ waterGeo.computeVertexNormals();
+ const sea=new THREE.Mesh(waterGeo,waterMat);sea.rotation.x=-Math.PI/2;sea.position.set(756,-.28,1775);sea.receiveShadow=true;harbor.add(sea);
+ // Continuous waterfront promenade connects the southern city edge to the ferry terminal.
+ const quayMat=mat(0x777d80,.9,0,surfaceTexture(0x777d80,0xc2c0b8,700));
+ const quay=new THREE.Mesh(new THREE.BoxGeometry(420,2.4,42),quayMat);quay.position.set(1190,1,1505);quay.castShadow=true;quay.receiveShadow=true;harbor.add(quay);
+ const pierMat=mat(0x765b43,.88);
+ for(const x of [1080,1190,1300]){
+  const pier=new THREE.Mesh(new THREE.BoxGeometry(9,1.2,92),pierMat);pier.position.set(x,.25,1572);pier.castShadow=true;harbor.add(pier);
+  for(let z=1535;z<1618;z+=20)for(const side of [-1,1]){const post=new THREE.Mesh(new THREE.CylinderGeometry(.55,.7,5,7),pierMat);post.position.set(x+side*3.5,1.5,z);harbor.add(post);}
+ }
+ const terminal=new THREE.Mesh(new THREE.BoxGeometry(42,8,20),mat(0xb9b7aa,.85));terminal.position.set(1190,5,1480);terminal.castShadow=true;harbor.add(terminal);
+ const terminalRoof=new THREE.Mesh(new THREE.BoxGeometry(48,1,24),mat(0x333d46,.65,.35));terminalRoof.position.set(1190,9.5,1480);harbor.add(terminalRoof);
+ // Layered rocky island and landscaped promenade.
+ const islandMat=mat(0x77766c,.95),islandGrass=mat(0x315d3d,.98),islandPath=mat(0xb8ae91,.92);
+ const islandBase=new THREE.Mesh(new THREE.CylinderGeometry(45,52,5,48),islandMat);islandBase.position.set(1190,.5,1588);islandBase.scale.z=.78;islandBase.receiveShadow=true;islandBase.castShadow=true;harbor.add(islandBase);
+ const islandTop=new THREE.Mesh(new THREE.CylinderGeometry(41,45,1.2,48),islandGrass);islandTop.position.set(1190,3.2,1588);islandTop.scale.z=.78;harbor.add(islandTop);
+ const promenade=new THREE.Mesh(new THREE.TorusGeometry(35,1.2,8,64),islandPath);promenade.rotation.x=Math.PI/2;promenade.position.set(1190,3.9,1588);promenade.scale.z=.78;harbor.add(promenade);
+ // Statue of Liberty: pedestal, robe, tablet, raised arm, torch and seven crown rays.
+ const liberty=new THREE.Group();liberty.position.set(1190,3.8,1588);harbor.add(liberty);
+ const copper=mat(0x4f8b7a,.58,.22),copperLight=mat(0x72a18d,.5,.2),stone=mat(0x9b9b91,.82,.08),torchGold=mat(0xc49b48,.4,.62);
+ const pedestal=new THREE.Mesh(new THREE.BoxGeometry(19,17,19),stone);pedestal.position.y=8.5;pedestal.castShadow=true;liberty.add(pedestal);
+ const plinth=new THREE.Mesh(new THREE.BoxGeometry(15,5,15),stone);plinth.position.y=19;liberty.add(plinth);
+ const robe=new THREE.Mesh(new THREE.CylinderGeometry(5.2,7.2,22,12),copper);robe.position.y=32;robe.castShadow=true;liberty.add(robe);
+ const shoulder=new THREE.Mesh(new THREE.SphereGeometry(5.2,14,12),copperLight);shoulder.position.set(0,44,0);liberty.add(shoulder);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(3.6,16,12),copper);head.position.set(0,50,0);liberty.add(head);
+ const neck=new THREE.Mesh(new THREE.CylinderGeometry(2.1,2.5,3.2,10),copper);neck.position.y=46.5;liberty.add(neck);
+ const crownBase=new THREE.Mesh(new THREE.CylinderGeometry(4.2,3.6,2.2,12),copper);crownBase.position.y=53;liberty.add(crownBase);
+ for(let k=0;k<7;k++){const a=k*Math.PI*2/7;const ray=new THREE.Mesh(new THREE.ConeGeometry(.55,5.8,6),copperLight);ray.position.set(Math.cos(a)*3.5,56,Math.sin(a)*3.5);ray.rotation.z=Math.cos(a)*-.55;ray.rotation.x=Math.sin(a)*.55;liberty.add(ray);}
+ const tablet=new THREE.Mesh(new THREE.BoxGeometry(3.4,5.2,.9),copperLight);tablet.position.set(-5,37,1.2);tablet.rotation.z=-.12;liberty.add(tablet);
+ const arm=new THREE.Mesh(new THREE.CylinderGeometry(1.65,2,17,10),copper);arm.position.set(7,48,0);arm.rotation.z=-.68;liberty.add(arm);
+ const forearm=new THREE.Mesh(new THREE.CylinderGeometry(1.35,1.55,10,10),copperLight);forearm.position.set(12,55,0);forearm.rotation.z=-.15;liberty.add(forearm);
+ const torchStem=new THREE.Mesh(new THREE.CylinderGeometry(.65,.85,7,8),copper);torchStem.position.set(13,63,0);liberty.add(torchStem);
+ const flame=new THREE.Mesh(new THREE.SphereGeometry(2.1,12,10),torchGold);flame.scale.set(.7,1.6,.7);flame.position.set(13,68,0);liberty.add(flame);
+ const torchPlate=new THREE.Mesh(new THREE.CylinderGeometry(2.6,1.5,1.2,10),torchGold);torchPlate.position.set(13,65,0);liberty.add(torchPlate);
+ // Ferries and harbor boats with recognizable hulls, decks, cabins and wakes.
+ const boatMat=mat(0xf1eee3,.38,.16),ferryRed=mat(0xb64032,.48,.18),ferryGlass=mat(0x31566a,.22,.35),wakeMat=new THREE.MeshBasicMaterial({color:0xb7dce6,transparent:true,opacity:.34});
+ const boats=[];
+ function makeBoat(x,z,scale,kind,phase){
+  const boat=new THREE.Group();boat.position.set(x,0,z);boat.scale.setScalar(scale);harbor.add(boat);
+  const hullShape=new THREE.Shape();hullShape.moveTo(-5,-2);hullShape.lineTo(5,-2);hullShape.lineTo(3.8,1.6);hullShape.lineTo(-3.8,1.6);hullShape.closePath();
+  const hull=new THREE.Mesh(new THREE.ExtrudeGeometry(hullShape,{depth:1.5,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.18,bevelThickness:.18}),kind==='ferry'?ferryRed:boatMat);
+  hull.rotation.x=-Math.PI/2;hull.position.y=.8;hull.castShadow=true;boat.add(hull);
+  const deck=new THREE.Mesh(new THREE.BoxGeometry(6.7,.35,3.8),boatMat);deck.position.set(0,2,0);boat.add(deck);
+  const cabin=new THREE.Mesh(new THREE.BoxGeometry(4.1,2.2,2.8),kind==='ferry'?boatMat:mat(0x6c777c,.55));cabin.position.set(-.3,3.1,0);boat.add(cabin);
+  for(let wx=-1.65;wx<=1.66;wx+=1.1){const win=new THREE.Mesh(new THREE.BoxGeometry(.75,.7,.08),ferryGlass);win.position.set(wx,3.25,1.43);boat.add(win);}
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(4.5,.22,3.1),boatMat);roof.position.set(-.3,4.25,0);boat.add(roof);
+  const mast=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,2.5,6),mat(0x555b5c));mast.position.set(2,5.2,0);boat.add(mast);
+  const wake=new THREE.Mesh(new THREE.ConeGeometry(2.2,11,16),wakeMat);wake.rotation.x=Math.PI/2;wake.position.set(-7,.18,0);wake.scale.set(1,.12,.65);boat.add(wake);
+  boats.push({group:boat,baseX:x,baseZ:z,phase,speed:kind==='ferry'?.00075:.00048,range:kind==='ferry'?75:48});
+ }
+ makeBoat(970,1695,2.2,'ferry',0);makeBoat(1390,1720,1.55,'ferry',2.2);makeBoat(1080,1810,1.05,'work',4.1);makeBoat(1510,1635,.9,'work',1.3);
+ const buoyMat=mat(0xd84a36,.5,.12);
+ for(let k=0;k<12;k++){const buoy=new THREE.Mesh(new THREE.SphereGeometry(.7,8,6),buoyMat);buoy.position.set(1020+k*27,1.1,1650+Math.sin(k*.7)*17);buoy.scale.y=1.5;harbor.add(buoy);}
+ for(const [groupKey,items] of bodyGroups){
+  const [type,district]=groupKey.split(':');
+  const districtColor=district==='midtown'?0x526b7d:district==='financial'?0x77766f:district==='brooklyn'?0x9a5944:district==='queens'?0x8b7662:null;
+  const base=districtColor||typeColors[type]||0x777d88;
+  const facade=mat(0xffffff,.9,district==='midtown'?.12:0,surfaceTexture(base,0xe8e2d8,650));
   addInstances(items.map(b=>({x:b.x,y:b.h/2,z:b.z,sx:b.w,sy:b.h,sz:b.d})),bodyGeo,facade);
  }
  addInstances(roofItems,roofGeo,roofMat);addInstances(doorItems,bodyGeo,doorMat);
@@ -107,6 +231,11 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   dummy.position.set(x,3.1,z);dummy.scale.set(1,1.25,1);dummy.updateMatrix();crownInst.setMatrixAt(i,dummy.matrix);
  });
  trunkInst.instanceMatrix.needsUpdate=true;crownInst.instanceMatrix.needsUpdate=true;trunkInst.castShadow=true;crownInst.castShadow=true;city.add(trunkInst,crownInst);
+ const parkTrees=[];for(let x=12*S+12;x<16*S-10;x+=24)for(let z=11*S+12;z<17*S-10;z+=28){if(Math.hypot(x-13.5*S,(z-13.5*S)*1.1)>27)parkTrees.push([x,z]);}
+ const pt=new THREE.InstancedMesh(new THREE.CylinderGeometry(.2,.28,2.8,7),trunkMat,parkTrees.length);
+ const pc=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.2,1),leafMats[1],parkTrees.length);
+ parkTrees.forEach(([x,z],i)=>{dummy.position.set(x,1.4,z);dummy.updateMatrix();pt.setMatrixAt(i,dummy.matrix);dummy.position.set(x,3.7,z);dummy.scale.set(1,1.15,1);dummy.updateMatrix();pc.setMatrixAt(i,dummy.matrix);});
+ pt.instanceMatrix.needsUpdate=true;pc.instanceMatrix.needsUpdate=true;city.add(pt,pc);
 
  // Street furniture and signalized intersections.
  const lampPoleGeo=new THREE.CylinderGeometry(.09,.13,7.2,7),lampArmGeo=new THREE.BoxGeometry(1.45,.12,.14),lampHeadGeo=new THREE.BoxGeometry(.62,.16,.34);
@@ -129,6 +258,46 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   const housing=new THREE.Mesh(new THREE.BoxGeometry(.58,1.65,.48),signalCaseMat);housing.position.set(0,5.05,0);group.add(housing);
   for(let k=0;k<3;k++){const bulb=new THREE.Mesh(new THREE.SphereGeometry(.17,8,6),signalLamps[k]);bulb.position.set(0,5.58-k*.52,.26);group.add(bulb)}
   signalGroups.push({bulbs:group.children.slice(2),offset:(i*7+j*11+side*3)*.17});
+ }
+
+ // REV19 city-detail pass: crosswalks, lane arrows, hydrants, street-name blades and subway viaduct.
+ const crosswalkMat=mat(0xe5e2d7,.92),hydrantMat=mat(0xc52b24,.55,.12),signGreen=mat(0x174d3d,.7),signWhite=mat(0xe9eee8,.7);
+ const crosswalks=[],hydrants=[],signPosts=[],signBoards=[],subwayPiers=[],subwayBeams=[],subwayWindows=[];
+ for(let i=1;i<N;i++)for(let j=1;j<N;j++){
+  // Zebra crossings on all four approaches to each major intersection.
+  for(const side of [-1,1])for(let k=0;k<6;k++){
+   crosswalks.push({x:i*S+side*(10+k*1.25),y:.09,z:j*S-8,sx:.72,sy:.025,sz:12});
+   crosswalks.push({x:i*S-8,y:.09,z:j*S+side*(10+k*1.25),sx:12,sy:.025,sz:.72});
+  }
+  if(i%3===0&&j%3===0){
+   signPosts.push([i*S-10,2.1,j*S-10],[i*S+10,2.1,j*S+10]);
+   signBoards.push({x:i*S-10,y:4.1,z:j*S-10,sx:4.8,sy:.72,sz:.14},{x:i*S+10,y:4.1,z:j*S+10,sx:4.8,sy:.72,sz:.14});
+  }
+ }
+ for(let i=0;i<=N;i++)for(let j=0;j<=N;j++){
+  if((i+j)%2===0){hydrants.push([i*S+11,.72,j*S+11],[i*S-11,.72,j*S-11]);}
+ }
+ addInstances(crosswalks,bodyGeo,crosswalkMat);
+ placeInstances(new THREE.CylinderGeometry(.14,.2,1.05,8),hydrantMat,hydrants);
+ placeInstances(new THREE.CylinderGeometry(.07,.09,4.2,7),lampPoleMat,signPosts);
+ addInstances(signBoards,bodyGeo,signGreen);
+ const signTextCanvas=document.createElement('canvas');signTextCanvas.width=256;signTextCanvas.height=64;
+ const stx=signTextCanvas.getContext('2d');stx.fillStyle='#174d3d';stx.fillRect(0,0,256,64);stx.strokeStyle='#dce8df';stx.lineWidth=4;stx.strokeRect(3,3,250,58);
+ stx.fillStyle='#fff';stx.font='bold 23px Arial';stx.textAlign='center';stx.fillText('CITY STREET',128,40);
+ const streetSignTexture=new THREE.CanvasTexture(signTextCanvas);streetSignTexture.colorSpace=THREE.SRGBColorSpace;
+ const streetSignFace=new THREE.Mesh(new THREE.PlaneGeometry(4.4,.58),new THREE.MeshBasicMaterial({map:streetSignTexture,transparent:true,side:THREE.DoubleSide}));
+ for(const p of signPosts){const face=streetSignFace.clone();face.position.set(p[0],4.1,p[2]+.09);city.add(face)}
+ // Elevated subway-style steel viaduct running through Brooklyn, with repeated piers and track deck.
+ const subwayZ=20.5*S,subwayX0=17*S,subwayX1=26*S;
+ const subwayDeck=new THREE.Mesh(new THREE.BoxGeometry(subwayX1-subwayX0,1.8,10),mat(0x3d454d,.72,.58));
+ subwayDeck.position.set((subwayX0+subwayX1)/2,12,subwayZ);subwayDeck.castShadow=true;subwayDeck.receiveShadow=true;city.add(subwayDeck);
+ for(let x=subwayX0;x<=subwayX1;x+=54){
+  const pier=new THREE.Mesh(new THREE.BoxGeometry(1.7,12,1.7),mat(0x62696d,.88,.28));pier.position.set(x,6,subwayZ);pier.castShadow=true;city.add(pier);
+  const crossBeam=new THREE.Mesh(new THREE.BoxGeometry(12.5,.65,.8),mat(0x343c43,.65,.6));crossBeam.position.set(x,11.3,subwayZ);city.add(crossBeam);
+ }
+ const railMat=mat(0x252b30,.45,.8);
+ for(const z of [subwayZ-3.2,subwayZ+3.2]){
+  const rail=new THREE.Mesh(new THREE.BoxGeometry(subwayX1-subwayX0, .28,.32),railMat);rail.position.set((subwayX0+subwayX1)/2,13,z);city.add(rail);
  }
  const dynamic=new Map();
  const wheelGeo=new THREE.CylinderGeometry(.43,.43,.28,12);wheelGeo.rotateZ(Math.PI/2);
@@ -184,6 +353,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   const d=car?13+Math.abs(car.v||0)*.18:10,h=car?8:7.5;
   camera.position.set(target.x-Math.sin(yaw)*d,altitude+h,target.z-Math.cos(yaw)*d);
   camera.lookAt(target.x+Math.sin(yaw)*2,altitude*.92+1,target.z+Math.cos(yaw)*2);
+  for(const boat of boats){const drift=time*boat.speed+boat.phase;boat.group.position.x=boat.baseX+Math.sin(drift)*boat.range;boat.group.position.z=boat.baseZ+Math.cos(drift*.72)*12;boat.group.position.y=.35+Math.sin(time*.035+boat.phase)*.22;boat.group.rotation.y=Math.atan2(Math.cos(drift)*boat.range*boat.speed,-Math.sin(drift*.72)*8*boat.speed);}
   const day=Math.max(.08,daylight);
   const weatherPhase=(time%210),raining=weatherPhase>132&&weatherPhase<178;
   asphalt.roughness=raining?.34:.96;asphalt.metalness=raining?.16:0;

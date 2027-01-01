@@ -42,7 +42,7 @@ public class MainActivity extends Activity {
                     c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL) {
                     installDownloadedApk();
                 } else {
-                    runOnUiThread(() -> new AlertDialog.Builder(this)
+                    runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
                         .setMessage("The update download failed. Please try again later.")
                         .setPositiveButton("OK", null).show());
                 }
@@ -112,7 +112,7 @@ public class MainActivity extends Activity {
                 java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(?i)^rev(\\d+)-").matcher(tag);
                 if (!matcher.find()) return;
                 int latest = Integer.parseInt(matcher.group(1));
-                if (latest <= BuildConfig.VERSION_CODE) return;
+                if (latest <= getPackageManager().getPackageInfo(getPackageName(), 0).versionCode) return;
                 JSONObject apk = null;
                 org.json.JSONArray assets = release.optJSONArray("assets");
                 if (assets != null) for (int i = 0; i < assets.length(); i++) {

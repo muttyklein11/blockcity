@@ -3,17 +3,17 @@ const $=id=>document.getElementById(id);
 const R=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.random()*a.length|0], clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
-const N=22,S=54,W=14,H=W/2,SIZE=N*S;
+const N=28,S=54,W=14,H=W/2,SIZE=N*S;
 
 /* ---------- renderer ---------- */
 const cv=$('gl'),lab=$('lab'),lx=lab.getContext('2d');
 const gl=cv.getContext('webgl',{antialias:true});
 function shader(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o}
 const prog=gl.createProgram();
-gl.attachShader(prog,shader(gl.VERTEX_SHADER,`attribute vec3 p,n,c;uniform mat4 vp,m;uniform vec3 tint,eye;varying vec3 col,rel,worldPos,worldNormal;
-void main(){vec4 w=m*vec4(p,1.);vec3 nn=normalize(mat3(m)*n);float sun=max(dot(nn,normalize(vec3(.4,1.,.25))),0.);float l=.48+.52*sun+.06*nn.x;
+gl.attachShader(prog,shader(gl.VERTEX_SHADER,`attribute vec3 p,n,c;uniform mat4 vp,m;uniform vec3 tint,eye;uniform float day;varying vec3 col,rel,worldPos,worldNormal;
+void main(){vec4 w=m*vec4(p,1.);vec3 nn=normalize(mat3(m)*n);float sun=max(dot(nn,normalize(vec3(.4,1.,.25))),0.);float l=(.24+.76*day)*(.48+.52*sun)+.06*nn.x;
 col=c*tint*l;rel=w.xyz-eye;worldPos=w.xyz;worldNormal=nn;gl_Position=vp*w;}`));
-gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`precision mediump float;uniform float fs;varying vec3 col,rel,worldPos,worldNormal;
+gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`precision mediump float;uniform float fs,day;varying vec3 col,rel,worldPos,worldNormal;
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 void main(){vec3 n=abs(normalize(worldNormal));vec3 q=worldPos;
 float broad=hash(floor(q*vec3(.23,.31,.23)))*.10-.05;
@@ -22,11 +22,11 @@ float streak=sin(q.x*1.7+sin(q.z*1.3))*sin(q.y*2.1)*.012;
 float textureShade=1.0+broad+grain+streak;
 vec3 textured=col*textureShade;
 float fog=clamp((length(rel)-fs)/(fs+20.),0.,1.);
-gl_FragColor=vec4(mix(textured,vec3(.62,.74,.88),fog),1.);}`));
+vec3 sky=mix(vec3(.018,.028,.065),vec3(.62,.74,.88),day);gl_FragColor=vec4(mix(textured,sky,fog),1.);}`));
 gl.linkProgram(prog);gl.useProgram(prog);
 const loc={p:gl.getAttribLocation(prog,'p'),n:gl.getAttribLocation(prog,'n'),c:gl.getAttribLocation(prog,'c')};
 for(const k in loc)gl.enableVertexAttribArray(loc[k]);
-const U={};for(const k of ['vp','m','tint','eye','fs'])U[k]=gl.getUniformLocation(prog,k);
+const U={};for(const k of ['vp','m','tint','eye','fs','day'])U[k]=gl.getUniformLocation(prog,k);
 gl.enable(gl.DEPTH_TEST);
 const FACES=[[[0,1,0],[[-1,1,-1],[-1,1,1],[1,1,1],[1,1,-1]]],[[1,0,0],[[1,-1,-1],[1,1,-1],[1,1,1],[1,-1,1]]],[[-1,0,0],[[-1,-1,1],[-1,1,1],[-1,1,-1],[-1,-1,-1]]],
 [[0,0,1],[[1,-1,1],[1,1,1],[-1,1,1],[-1,-1,1]]],[[0,0,-1],[[-1,-1,-1],[-1,1,-1],[1,1,-1],[1,-1,-1]]],[[0,-1,0],[[-1,-1,1],[-1,-1,-1],[1,-1,-1],[1,-1,1]]]];
@@ -541,8 +541,8 @@ function render(){
  const dpr=Math.min(devicePixelRatio||1,1.5),w=innerWidth*dpr|0,h=innerHeight*dpr|0;
  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}if(lab.width!==innerWidth){lab.width=innerWidth}if(lab.height!==innerHeight)lab.height=innerHeight;
  const me=player.car||player,al=altitude(),ind=al<3?inside(me):undefined,range=90+al*3,far=Math.min(380,150+al*5);camera(w/h,me.x,me.z,ind);
- gl.viewport(0,0,w,h);gl.clearColor(.62,.74,.88,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- gl.uniformMatrix4fv(U.vp,false,vp);gl.uniform3f(U.eye,eye[0],eye[1],eye[2]);gl.uniform1f(U.fs,70+Math.min(180,al*4));bound=null;
+ const daylight=.5+.5*Math.sin(time*.012-Math.PI/2);gl.viewport(0,0,w,h);gl.clearColor(.018+.602*daylight,.028+.712*daylight,.065+.805*daylight,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.uniformMatrix4fv(U.vp,false,vp);gl.uniform3f(U.eye,eye[0],eye[1],eye[2]);gl.uniform1f(U.fs,70+Math.min(180,al*4));gl.uniform1f(U.day,daylight);bound=null;
  drawStatic(base);for(const c of chunks)if(Math.hypot(c.x-me.x,c.z-me.z)<far+90)drawStatic(c.mesh);
  /* hide upper floors of the building you are in, and any between you and the camera */
  const blocksView=b=>{if(al>3)return false;for(let t=0;t<=1;t+=.1){const px=me.x+(eye[0]-me.x)*t,pz=me.z+(eye[2]-me.z)*t;if(Math.abs(px-b.x)<b.w/2+1&&Math.abs(pz-b.z)<b.d/2+1)return true}return false};
@@ -587,4 +587,4 @@ document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspe
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 /* revision tag: bump on every upload */
-{const v=document.createElement('div');v.textContent='REV 6 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}
+{const v=document.createElement('div');v.textContent='REV 7 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}

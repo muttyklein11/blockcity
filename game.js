@@ -52,6 +52,7 @@ const CITY_WAYS=(()=>{
 const LIBERTY={x:3.5*S,z:(22*S+23*S)/2};
 const LANDMARKS=[
  {name:'Statue of Liberty',...LIBERTY},
+ {name:'LaGuardia Airport',x:LGA.x,z:(AIR.j1+.5)*S},
  ...CITY_WAYS.crossings.map(t=>({name:t.name,x:t.axis==='x'?(t.a+t.b)/2:t.v,z:t.axis==='x'?t.v:(t.a+t.b)/2})),
  ...CITY_WAYS.channels.map(c=>({name:c.name+' waterfront',x:c.axis==='x'?c.a-10:(c.lo+c.hi)/2,z:c.axis==='x'?(c.lo+c.hi)/2:c.a-10}))
 ];
@@ -119,6 +120,8 @@ const TYPES={gun:['AMMO SHACK',[.75,.25,.2]],food:['BURGER BARN',[.95,.65,.15]],
 const WALLS=[[.72,.42,.32],[.6,.62,.66],[.8,.7,.52],[.45,.55,.7],[.68,.52,.62],[.5,.62,.48]];
 let base,chunks=[];
 const AIR={i0:10,i1:14,j0:1,j1:2},PAD={i:2,j:3};
+const LGA={x:(AIR.i0+2.6)*S,z:AIR.j0*S+26,w:100,d:20,h:9,
+ x0:AIR.i0*S-H,x1:(AIR.i1+1)*S+H,z0:AIR.j0*S-H,z1:(AIR.j1+1)*S+H};
 const isAir=(i,j)=>i>=AIR.i0&&i<=AIR.i1&&j>=AIR.j0&&j<=AIR.j1;
 // Midtown pilot: NYC Open Data Building Footprints, tax block 100839.
 // Projected, cropped and scaled to fit one existing game block. Heights are scaled too.
@@ -196,7 +199,8 @@ function buildWorld(){
   }
   block(edge,c.hi);
  }
- { /* airport: one long apron and runway */
+ { /* LGA terminal and apron */
+  addCol(LGA.x,LGA.z,LGA.w,LGA.d);
   const x0=AIR.i0*S-H,x1=(AIR.i1+1)*S+H,z0=AIR.j0*S-H,z1=(AIR.j1+1)*S+H,cx=(x0+x1)/2,rz=(AIR.j1+.5)*S;
   addBox(bg,cx,.03,(z0+z1)/2,x1-x0,.04,z1-z0,[.4,.4,.42]);addBox(bg,cx,.06,rz,x1-x0-6,.04,22,[.17,.17,.19]);
   for(let x=x0+8;x<x1-12;x+=12)addBox(bg,x,.09,rz,6,.02,.7,white);}
@@ -274,7 +278,10 @@ function populate(){
  cars.push(makeCar(player.x+4,player.z,0,'civ'));cars.push(makeCar(player.x,player.z+7,0,'bike'));
  for(let i=0;i<30;i++){const b=pick(i<8?nearBlocks(140):blocks);cars.push(makeCar(b.x0+b.w*R(.2,.8),b.z0+b.w+2.2,Math.PI/2,'bike'))}
  cars.push(makeCar(PAD.i*S+H+20,PAD.j*S+H+20,0,'heli'));
- {const rz=(AIR.j1+.5)*S;for(let k=0;k<3;k++)cars.push(makeCar(AIR.i0*S+14+k*16,rz,Math.PI/2,'plane'));for(let k=0;k<3;k++)cars.push(makeCar(AIR.i0*S+30+k*30,AIR.j0*S+20,0,k?'heli':'plane'))}
+ {const runwayZ=(AIR.j1+.5)*S;
+  for(let k=0;k<3;k++)cars.push(makeCar(AIR.i0*S+20+k*70,runwayZ,Math.PI/2,'plane'));
+  for(let k=0;k<2;k++)cars.push(makeCar(AIR.i0*S+25+k*28,AIR.j0*S+26,0,'heli'))
+ }
  {const p=makePed(sal.x,sal.z,'clerk');p.type='story';p.name='Sal';p.a=-Math.PI/2;p.shirt=[.95,.95,.95];peds.push(p)}
  for(const k of clerks){const p=makePed(k.x,k.z,'clerk');p.a=k.face>0?0:Math.PI;p.type=k.type;p.home=k;if(k.type==='cop')p.shirt=[.12,.18,.45];if(k.type==='hosp')p.shirt=white();peds.push(p)}
 }
@@ -337,14 +344,27 @@ function updateRockets(dt){rockets=rockets.filter(r=>{for(let i=0;i<4;i++){const
   r.x=nx;r.z=nz}return true})}
 const flies=c=>c&&(c.kind==='heli'||c.kind==='plane');
 const altitude=()=>player.car?player.car.y||0:0;
-const roofAt=(x,z)=>{const b=inside({x,z});return b?b.h+.4:0};
+const roofAt=(x,z)=>{
+ if(Math.abs(x-LGA.x)<=LGA.w/2&&Math.abs(z-LGA.z)<=LGA.d/2)return LGA.h;
+ const b=inside({x,z});return b?b.h+.4:0
+};
 function updateAir(c,dt){
  c.y=c.y||0;const mine=c.driver==='player',plane=c.kind==='plane',floor=roofAt(c.x,c.z),airborne=c.y>floor+.3;
  const gas=mine?input.y:0,turn=mine?input.x:0,climb=mine?(input.up?1:0)-(input.down?1:0):0;
  if(plane){
-  if(mine&&input.run)c.v-=16*dt;else if(Math.abs(gas)>.15)c.v+=(gas>0?13:16)*gas*dt;else if(!airborne)c.v*=1-.5*dt;
-  c.v=clamp(c.v,0,60);c.a-=turn*(airborne?1.1:1.4)*dt*clamp(c.v/10,0,1);
-  if(c.v>24&&mine)c.y+=climb*14*dt;else if(airborne)c.y-=(c.v<22?(22-c.v)*.6+1:climb<0?12:0)*dt}
+  // Jumbo jets accelerate on the runway and need airspeed to climb.
+  if(mine&&input.run)c.v-=20*dt;
+  else if(Math.abs(gas)>.1)c.v+=(gas>0?10:14)*gas*dt;
+  else c.v*=Math.exp(-(airborne?.025:.16)*dt);
+  c.v=clamp(c.v,0,65);
+  c.a-=turn*(airborne?.72:1.15)*dt*clamp(c.v/12,0,1);
+  if(airborne){
+   const sink=c.v<26?(26-c.v)*.65+1.5:0;
+   c.y+=(mine?climb*11*clamp((c.v-18)/12,0,1):0)*dt-sink*dt;
+  }else if(mine&&c.v>=28&&climb>0)c.y+=11*dt;
+  if(c.y<=floor+.3&&climb<=0)c.y=floor;
+  c.pitch=(c.pitch||0)+((airborne?climb*.16:0)-(c.pitch||0))*Math.min(1,dt*3);
+ }
  else{
   const want=mine?gas*30:0;c.v+=clamp(want-c.v,-18*dt,14*dt);if(mine&&input.run)c.v*=1-2*dt;
   c.a-=turn*1.9*dt;c.y+=(mine?climb*13:-6)*dt}
@@ -369,12 +389,13 @@ function drawAir(c){const y=c.y||0,b=(ox,oy,oz,sx,sy,sz,col)=>box(c.x,y,c.z,c.a,
 function toggleCar(){if(player.hp<=0)return;
  if(player.car){const c=player.car;if(flies(c)&&(c.y||0)>.8){msg(inside(c)?'Land on a street or park to get out':'Land before getting out');return}
   if(Math.abs(c.v)>9){msg('Slow down to get out');return}
-  c.driver=null;c.v*=.3;player.car=null;const side=flies(c)?3.4:2.4;player.x=c.x+Math.cos(c.a)*side;player.z=c.z-Math.sin(c.a)*side;collide(player,.5);return}
- let best=null,bd=4.2;for(const c of cars){const d=dist(player,c)-(flies(c)?2:0);if((c.y||0)>1)continue;if(!c.dead&&d<bd){bd=d;best=c}}
+  c.driver=null;c.v*=.3;player.car=null;
+  if(cameraMode===4){cameraMode=0;cameraPitch=0;$('cameraMode').textContent='CAM: CHASE'}const side=flies(c)?3.4:2.4;player.x=c.x+Math.cos(c.a)*side;player.z=c.z-Math.sin(c.a)*side;collide(player,.5);return}
+ let best=null,bd=4.2;for(const c of cars){const d=dist(player,c)-(c.kind==='plane'?6:flies(c)?2:0);if((c.y||0)>1)continue;if(!c.dead&&d<bd){bd=d;best=c}}
  if(!best){msg('No car nearby');return}
  if(best.driver==='ai'){const p=makePed(best.x-Math.cos(best.a)*2.4,best.z+Math.sin(best.a)*2.4,best.kind==='cop'?'cop':'civ');
   p.state=best.kind==='cop'?'fight':'flee';collide(p,.5);peds.push(p);crime(best.kind==='cop'?2:.6);scare(best.x,best.z)}
- best.driver='player';best.wp=[];player.car=best;yaw=best.a;if(flies(best))msg(best.kind==='plane'?'Push up to speed past 25, then hold UP':'Hold UP to lift off. FIRE launches missiles',5)}
+ best.driver='player';best.wp=[];player.car=best;yaw=best.a;if(flies(best))msg(best.kind==='plane'?'Accelerate on runway, then hold UP at speed':'Hold UP to lift off. FIRE launches missiles',5)}
 const TALK={civ:["Happy New Year! Nearly, anyway.","You lost, pal?","Traffic in this city is a joke.","Best burgers are at the Burger Barn.","I didn't see anything. Ever.","The Job Office pays cash, if you're hungry.","Watch the red shirts. They bite.","Cops lose interest if you stay out of sight."],
  flee:["Get away from me!","Somebody call the cops!","Please, I've got a cat!"],gang:["This is our block.","Keep walking."],cop:["Move along.","I've got my eye on you."]};
 function closeShop(){if(shopEl){shopEl.remove();shopEl=null}}
@@ -554,11 +575,19 @@ function director(dt){
 
 /* ---------- input ---------- */
 const input={x:0,y:0,fire:false,run:false},keys={};
+let cameraPitch=0,cameraMode=0,lastY=0;
+const cameraNames=['CHASE','CLOSE','WIDE','SIDE','CABIN'];
+const canCabin=()=>player.car&&!flies(player.car)&&player.car.kind!=='bike';
+function cycleCamera(){
+ do{cameraMode=(cameraMode+1)%cameraNames.length}while(cameraMode===4&&!canCabin());
+ cameraPitch=0;$('cameraMode').textContent='CAM: '+cameraNames[cameraMode];
+}
+$('cameraMode').addEventListener('click',cycleCamera);
 let stickId=null,lookId=null,sx=0,sy=0,lastX=0,started=false;
 const stick=$('stick'),knob=$('knob');
 function stickMove(e){let dx=e.clientX-sx,dy=e.clientY-sy,m=Math.hypot(dx,dy);if(m>50){dx*=50/m;dy*=50/m}knob.style.left=32+dx+'px';knob.style.top=32+dy+'px';input.x=dx/50;input.y=-dy/50}
-cv.addEventListener('pointerdown',e=>{if(e.clientX<innerWidth*.45&&stickId===null){stickId=e.pointerId;sx=e.clientX;sy=e.clientY;stick.style.left=sx-60+'px';stick.style.bottom=innerHeight-sy-60+'px'}else{lookId=e.pointerId;lastX=e.clientX}try{cv.setPointerCapture(e.pointerId)}catch(x){}});
-cv.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickMove(e);else if(e.pointerId===lookId){yaw-=(e.clientX-lastX)*.008;lastX=e.clientX;lookT=2.5}});
+cv.addEventListener('pointerdown',e=>{if(e.clientX<innerWidth*.45&&stickId===null){stickId=e.pointerId;sx=e.clientX;sy=e.clientY;stick.style.left=sx-60+'px';stick.style.bottom=innerHeight-sy-60+'px'}else{lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY}try{cv.setPointerCapture(e.pointerId)}catch(x){}});
+cv.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickMove(e);else if(e.pointerId===lookId){yaw-=(e.clientX-lastX)*.008;cameraPitch=clamp(cameraPitch+(lastY-e.clientY)*.006,-1.1,1.1);lastX=e.clientX;lastY=e.clientY;lookT=2.5}});
 const up=e=>{if(e.pointerId===stickId){stickId=null;input.x=input.y=0;knob.style.left=knob.style.top='32px'}if(e.pointerId===lookId)lookId=null};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 const hold=(id,k)=>{const el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();input[k]=true});for(const n of ['pointerup','pointercancel','pointerleave'])el.addEventListener(n,()=>input[k]=false)};
@@ -571,10 +600,12 @@ function startGame(){if(started)return;started=true;$('start').style.display='no
 $('go').addEventListener('pointerup',e=>{e.preventDefault();startGame()});
 $('go').addEventListener('click',startGame);
 $('go').addEventListener('keydown',e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();startGame()}});
-addEventListener('keydown',e=>{if(mapOpen||e.repeat)return;keys[e.code]=true;if(e.code==='KeyF')toggleCar();if(e.code==='KeyE')use();if(e.code==='KeyQ')swap()});
+addEventListener('keydown',e=>{if(mapOpen||e.repeat)return;keys[e.code]=true;if(e.code==='KeyF')toggleCar();if(e.code==='KeyE')use();if(e.code==='KeyQ')swap();if(e.code==='KeyV')cycleCamera()});
 addEventListener('keyup',e=>keys[e.code]=false);
-function readKeys(){const k=(a)=>keys[a]?1:0;if(keys.KeyR||keys.KeyC||input.kb){input.up=!!keys.KeyR;input.down=!!keys.KeyC;input.kb=keys.KeyR||keys.KeyC}const x=k('KeyD')-k('KeyA'),y=k('KeyW')-k('KeyS');
- if(stickId===null){input.x=x;input.y=y}if(keys.ArrowLeft){yaw+=.04;lookT=2}if(keys.ArrowRight){yaw-=.04;lookT=2}}
+function readKeys(dt){const k=(a)=>keys[a]?1:0;if(keys.KeyR||keys.KeyC||input.kb){input.up=!!keys.KeyR;input.down=!!keys.KeyC;input.kb=keys.KeyR||keys.KeyC}const x=k('KeyD')-k('KeyA'),y=k('KeyW')-k('KeyS');
+ if(stickId===null){input.x=x;input.y=y}if(keys.ArrowLeft){yaw+=.04;lookT=2}if(keys.ArrowRight){yaw-=.04;lookT=2}
+ cameraPitch=clamp(cameraPitch+((keys.ArrowUp?1:0)-(keys.ArrowDown?1:0))*dt*1.5,-1.1,1.1);
+}
 
 /* ---------- full city map and road navigation ---------- */
 let mapOpen=false,route=null,mapPin=null,mapPreview=null,mapZoom=1,mapX=SIZE/2,mapZ=SIZE/2,lastRouteCheck=0;
@@ -652,6 +683,8 @@ function drawWorldMap(){
  const labels=[['Bronx',5*S,4*S],['Manhattan',14*S,17*S],['Queens',24*S,13*S],['Brooklyn',22*S,24*S],['Staten Island',4*S,25*S]];
  c.font='bold '+(12/v.scale)+'px sans-serif';c.textAlign='center';c.fillStyle='#e3f6f2';
  for(const [name,x,z] of labels)c.fillText(name,x,z);
+ c.fillStyle='#718184';c.fillRect(LGA.x0,LGA.z0,LGA.x1-LGA.x0,LGA.z1-LGA.z0);
+ c.fillStyle='#30363d';c.fillRect(LGA.x0,(AIR.j1+.5)*S-8,LGA.x1-LGA.x0,16);
  c.fillStyle='#91ad68';c.beginPath();c.ellipse(LIBERTY.x,LIBERTY.z,13,14,0,0,Math.PI*2);c.fill();
  const shown=mapPin&&route?null:route;
  function line(points,color,width){
@@ -721,7 +754,7 @@ addEventListener('keydown',e=>{if(mapOpen&&e.code==='Escape')closeWorldMap()});
 
 /* ---------- update / draw ---------- */
 function update(dt){
- time+=dt;advanceRoute(player.car||player);readKeys();player.cd-=dt;lookT-=dt;
+ time+=dt;advanceRoute(player.car||player);readKeys(dt);player.cd-=dt;lookT-=dt;
  if(input.fire||keys.Space)shoot();
  $('reverseDrive').style.display=player.car&&!flies(player.car)?'flex':'none';
  const run=input.run||keys.ShiftLeft;const keepRun=input.run;input.run=run;
@@ -805,7 +838,7 @@ function camera(aspect,tx,tz,ind){
 function project(x,y,z){const m=vp,w=m[3]*x+m[7]*y+m[11]*z+m[15];if(w<=0)return null;return[((m[0]*x+m[4]*y+m[8]*z+m[12])/w+1)/2*lab.width,(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/w)/2*lab.height]}
 function render(){
  const me=player.car||player;
- threeRenderer.render({player,cars,peds,rockets,drops,shots,sparks,job,time,yaw,daylight:.5+.5*Math.sin(time*.012-Math.PI/2),altitude:altitude()});
+ threeRenderer.render({player,cars,peds,rockets,drops,shots,sparks,job,time,yaw,pitch:cameraPitch,cameraMode,daylight:.5+.5*Math.sin(time*.012-Math.PI/2),altitude:altitude()});
  hud();minimap(me);
 }
 const ICON={gun:['G','#f55'],food:['F','#fa3'],hosp:['+','#fff'],bank:['$','#7f7'],job:['J','#3fd'],cop:['P','#69f'],club:['C','#d7f']};
@@ -840,7 +873,7 @@ function minimap(me){const k=1.7;mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#455
  mc.setTransform(1,0,0,1,120,120);mc.rotate(-angDiff(player.a,yaw));mc.fillStyle='#fff';mc.beginPath();mc.moveTo(0,-10);mc.lineTo(7,8);mc.lineTo(-7,8);mc.fill()}
 
 buildWorld();{const a=[];addBox(a,0,0,0,1,1,1,[1,1,1]);cube=mesh(a)}populate();
-const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks,cityWays:CITY_WAYS,liberty:LIBERTY,helipad:{x:PAD.i*S+H+20,z:PAD.j*S+H+20}});
+const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks,cityWays:CITY_WAYS,airport:LGA,liberty:LIBERTY,helipad:{x:PAD.i*S+H+20,z:PAD.j*S+H+20}});
 let last=performance.now();
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden&&!mapOpen)update(dt);if(!mapOpen)render();requestAnimationFrame(frame)}

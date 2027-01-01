@@ -13,7 +13,7 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}#gl,#l
 #hud{position:fixed;right:14px;top:10px;text-align:right;pointer-events:none;line-height:1.5}
 #money{color:#7f7;font-size:22px}#stars{color:#fc3;font-size:22px;letter-spacing:2px}
 #msg{position:fixed;left:25%;right:25%;top:12px;text-align:center;pointer-events:none;font-size:16px}
-#job{position:fixed;left:140px;top:14px;max-width:24vw;pointer-events:none;color:#ff9;font-size:12px}
+#district{position:fixed;left:140px;top:12px;max-width:30vw;pointer-events:none;color:#9fe;font-size:12px}#job{position:fixed;left:140px;top:30px;max-width:24vw;pointer-events:none;color:#ff9;font-size:12px}
 #say{position:fixed;left:25%;right:25%;bottom:12px;text-align:center;background:#000b;border-radius:10px;padding:8px;display:none;pointer-events:none}
 .b{position:fixed;width:64px;height:64px;border-radius:50%;background:#fff3;border:2px solid #fff8;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px}
 .b:active{background:#fff7}
@@ -30,7 +30,7 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}#gl,#l
 <body>
 <canvas id="three"></canvas><canvas id="gl"></canvas><canvas id="lab" style="pointer-events:none"></canvas><canvas id="map" width="240" height="240"></canvas>
 <div id="hud"><div id="money"></div><div id="hp"></div><div id="gun"></div><div id="stars"></div></div>
-<div id="msg"></div><div id="job"></div><div id="say"></div>
+<div id="msg"></div><div id="district"></div><div id="job"></div><div id="say"></div>
 <div id="stick"><div id="knob"></div></div>
 <div class="b" id="fire">FIRE</div><div class="b" id="car">CAR</div><div class="b" id="act">USE /<br>TALK</div><div class="b" id="swap">SWAP<br>GUN</div><div class="b" id="run">RUN /<br>BRAKE</div>
 <div id="start"><h1>BLOCK CITY HEAT</h1>
@@ -41,8 +41,8 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}#gl,#l
 <div id="loadError"><div><h2>Block City Heat couldn't start</h2><p id="loadErrorText">The game file couldn't be loaded. Connect to the internet and try again.</p><button onclick="location.reload()">TRY AGAIN</button></div></div>
 <script>
 (function(){
- const local='./game.js?rev=19';
- const remote='https://muttyklein11.github.io/blockcity/game.js?rev=19';
+ const local='./game.js?rev=20';
+ const remote='https://muttyklein11.github.io/blockcity/game.js?rev=20';
  let settled=false, active=null, timer=0;
  function showError(message){
   const panel=document.getElementById('loadError');
@@ -57,7 +57,7 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}#gl,#l
   active=script;
   script.src=src;
   script.onload=()=>{if(settled)return;settled=true;clearTimeout(timer);window.BUILTIN=!!isLocal;};
-  script.onerror=(event)=>{if(settled)return;const detail='Failed to load '+src+(event&&event.message?': '+event.message:' (module script or one of its imports failed).');if(isLocal){localFailure=detail;load(remote,false)}else showError('REV19 startup diagnostics: '+detail+(localFailure?' Local APK failure: '+localFailure:''));};
+  script.onerror=(event)=>{if(settled)return;const detail='Failed to load '+src+(event&&event.message?': '+event.message:' (module script or one of its imports failed).');if(isLocal){localFailure=detail;load(remote,false)}else showError('REV20 startup diagnostics: '+detail+(localFailure?' Local APK failure: '+localFailure:''));};
   document.body.appendChild(script);
  }
  load(local,true);

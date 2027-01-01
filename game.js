@@ -437,6 +437,18 @@ function updateDriver(c,dt){
  c.v+=clamp(max-c.v,-30*dt,9*dt);
  /* un-jam */
  c.stuck=Math.abs(c.v)<.5?c.stuck+dt:0;if(c.stuck>6){c.x+=fx*4;c.z+=fz*4;c.stuck=0}}
+// Brake only while moving against the requested direction, then accelerate.
+function throttleSpeed(forward,gas,dt,bike,handbrake){
+ if(Math.abs(gas)<=.08)return forward*Math.exp(-(handbrake?1.5:.48)*dt);
+ const direction=Math.sign(gas),throttle=Math.abs(gas);
+ if(forward*direction<0){
+  const brakingRate=throttle*(handbrake?38:27),stopTime=Math.abs(forward)/brakingRate;
+  if(dt<=stopTime)return forward+direction*brakingRate*dt;
+  dt-=stopTime;forward=0;
+ }
+ const acceleration=direction>0?(bike?19:15):(bike?9:7);
+ return clamp(forward+direction*throttle*acceleration*dt,-10,bike?34:42);
+}
 function updateCar(c,dt){
  if(c.dead){c.dead-=dt;c.y=Math.max(0,(c.y||0)-30*dt);return}
  if(flies(c))return updateAir(c,dt);
@@ -446,10 +458,7 @@ function updateCar(c,dt){
   const fx=Math.sin(c.a),fz=Math.cos(c.a),rx=Math.cos(c.a),rz=-Math.sin(c.a);
   if(!Number.isFinite(c.vx)||!Number.isFinite(c.vz)){c.vx=fx*(c.v||0);c.vz=fz*(c.v||0)}
   let forward=c.vx*fx+c.vz*fz,lateral=c.vx*rx+c.vz*rz;
-  if(gas>.08)forward+=gas*(bike?19:15)*dt;
-  else if(gas<-.08){const braking=Math.min(Math.abs(forward),Math.abs(gas)*(handbrake?38:27)*dt);forward-=Math.sign(forward)*braking;if(Math.abs(forward)<.15)forward+=gas*(bike?9:7)*dt}
-  else forward*=Math.exp(-(handbrake?1.5:.48)*dt);
-  const max=bike?34:42;forward=clamp(forward,-10,max);
+  forward=throttleSpeed(forward,gas,dt,bike,handbrake);
   const speed=Math.abs(forward),steer=clamp(speed/(bike?5:7),0,1);
   const steerRate=(bike?2.65:2.05)*(handbrake?1.28:1)*steer;
   c.a-=input.x*steerRate*dt*(forward<-.5?-1:1);

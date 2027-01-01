@@ -67,7 +67,7 @@ function buildWorld(){
   for(let q=0;q<4;q++){
    const bx=x0+(q%2?29.5:10.5),bz=z0+(q>1?29.5:10.5),type=(special[i+','+j]||[])[q]||'home';
    building(g,low,bx,bz,R(13,14.6),R(12,14),q>1?1:-1,type);
-   const landmark=(i===14&&j===8&&q===0)?'empire':(i===14&&j===20&&q===0)?'one-world':(i===25&&j===25&&q===0)?'liberty':(i===22&&j===5&&q===0)?'unisphere':null;
+   const landmark=(i===14&&j===8&&q===0)?'empire':(i===14&&j===20&&q===0)?'one-world':(i===22&&j===5&&q===0)?'unisphere':null;
    if(landmark)buildings[buildings.length-1].landmark=landmark;
   }
   for(const [lxp,lzp] of [[1,1],[w-1,1],[1,w-1],[w-1,w-1]]){const px=x0+lxp,pz=z0+lzp;

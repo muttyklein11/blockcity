@@ -5,7 +5,7 @@ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 
 export function createBlockCityRenderer({canvas,buildings,blocks}){
  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.0));
  renderer.shadowMap.enabled=true;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -19,6 +19,34 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  const sun=new THREE.DirectionalLight(0xffedcf,2.2);sun.position.set(620,190,850);sun.target.position.set(756,0,756);sun.castShadow=true;
  sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;
  sun.shadow.camera.near=1;sun.shadow.camera.far=500;sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun);scene.add(sun.target);
+ // Adaptive quality: scale GPU workload up or down from sustained frame timings.
+ const qualityProfiles=[
+  {name:'ECO',pixelRatio:.78,shadows:false,shadowSize:512},
+  {name:'BALANCED',pixelRatio:1.0,shadows:true,shadowSize:1024},
+  {name:'HIGH',pixelRatio:1.3,shadows:true,shadowSize:1536}
+ ];
+ let qualityIndex=1,lastFrameAt=performance.now(),qualityWindowAt=lastFrameAt,qualityEma=16.7;
+ function applyQuality(){
+  const q=qualityProfiles[qualityIndex];
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,q.pixelRatio));
+  renderer.shadowMap.enabled=q.shadows;
+  sun.castShadow=q.shadows;
+  sun.shadow.mapSize.set(q.shadowSize,q.shadowSize);
+  sun.shadow.needsUpdate=true;
+  const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
+  renderer.setSize(width,height,false);
+ }
+ function adaptQuality(){
+  const now=performance.now(),frameMs=now-lastFrameAt;lastFrameAt=now;
+  if(frameMs>0&&frameMs<120)qualityEma=qualityEma*.9+frameMs*.1;
+  if(now-qualityWindowAt<2800)return;
+  let next=qualityIndex;
+  if(qualityEma>23&&qualityIndex>0)next--;
+  else if(qualityEma<16.5&&qualityIndex<2)next++;
+  if(next!==qualityIndex){qualityIndex=next;applyQuality()}
+  qualityWindowAt=now;
+ }
+ applyQuality();
  const city=new THREE.Group();scene.add(city);
  function surfaceTexture(base,fleck,count=900){
   const c=document.createElement('canvas');c.width=128;c.height=128;
@@ -180,6 +208,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  puddles.instanceMatrix.needsUpdate=true;puddles.visible=false;scene.add(puddles);
  function renderFrame(state){
   const {player,cars,peds,rockets,drops,shots,sparks,job,time,yaw,daylight,altitude}=state;
+  adaptQuality();
   const target=player.car||player,air=altitude>3,car=player.car;
   const d=car?13+Math.abs(car.v||0)*.18:10,h=car?8:7.5;
   camera.position.set(target.x-Math.sin(yaw)*d,altitude+h,target.z-Math.cos(yaw)*d);

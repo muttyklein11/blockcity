@@ -577,9 +577,6 @@ function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!docum
 requestAnimationFrame(frame);
 /* revision tag: bump on every upload */
 {const v=document.createElement('div');v.textContent='REV 20 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}
-+player.money;$('hp').textContent='♥ '+Math.ceil(Math.max(0,player.hp))+(player.armor>0?'  ⛨ '+Math.ceil(player.armor):'');$('district').textContent=districtAt(Math.floor(player.x/S),Math.floor(player.z/S));
- $('gun').textContent=flies(player.car)?'MISSILES  ▲ '+Math.round(player.car.y||0)+'m':GUNS[player.gun].n+(player.gun?' '+player.ammo[player.gun]:'');$('stars').textContent=wanted?'★'.repeat(wanted):'';
- $('job').textContent=job?job.text+(isFinite(job.left)?' ('+Math.ceil(job.left)+'s)':''):''}
 const mc=$('map').getContext('2d');
 function minimap(me){const k=1.7;mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#455';mc.fillRect(0,0,240,240);
  mc.translate(120,120);mc.rotate(yaw+Math.PI);mc.scale(k,k);mc.translate(-me.x,-me.z);

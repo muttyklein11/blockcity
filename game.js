@@ -420,7 +420,10 @@ for(const [id,label,css] of [['up','▲ UP','right:118px;bottom:186px'],['down',
  const el=document.createElement('div');el.className='b';el.id=id;el.textContent=label;el.style.cssText=css+';display:none;background:#39f6';document.body.insertBefore(el,$('start'));hold(id,id)}
 const swap=()=>{for(let i=1;i<=GUNS.length;i++){const g=(player.gun+i)%GUNS.length;if(player.ammo[g]>0){player.gun=g;break}}};
 for(const [id,fn] of [['car',toggleCar],['act',use],['swap',swap]])$(id).addEventListener('pointerdown',e=>{e.preventDefault();fn()});
-$('go').addEventListener('click',()=>{$('start').style.display='none';started=true;initAudio();msg('NEW: talk to Sal (★) to start the story',6)});
+function startGame(){if(started)return;started=true;$('start').style.display='none';initAudio();msg('NEW: talk to Sal (★) to start the story',6)}
+$('go').addEventListener('pointerup',e=>{e.preventDefault();startGame()});
+$('go').addEventListener('click',startGame);
+$('go').addEventListener('keydown',e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();startGame()}});
 addEventListener('keydown',e=>{if(e.repeat)return;keys[e.code]=true;if(e.code==='KeyF')toggleCar();if(e.code==='KeyE')use();if(e.code==='KeyQ')swap()});
 addEventListener('keyup',e=>keys[e.code]=false);
 function readKeys(){const k=(a)=>keys[a]?1:0;if(keys.KeyR||keys.KeyC||input.kb){input.up=!!keys.KeyR;input.down=!!keys.KeyC;input.kb=keys.KeyR||keys.KeyC}const x=k('KeyD')-k('KeyA'),y=k('KeyW')-k('KeyS');
@@ -541,4 +544,4 @@ document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspe
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 /* revision tag: bump on every upload */
-{const v=document.createElement('div');v.textContent='REV 13 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}
+{const v=document.createElement('div');v.textContent='REV 14 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}

@@ -64,8 +64,10 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays}){
   return [[r[0],x0,r[2],r[3]],[x1,r[1],r[2],r[3]],[x0,x1,r[2],z0],[x0,x1,z1,r[3]]].filter(p=>p[1]-p[0]>.001&&p[3]-p[2]>.001);
  }
  const surfaceBatches=new Map();
- function surface(r,y,thickness,material){
-  let pieces=[r];for(const cut of cityWays.cuts)pieces=pieces.flatMap(p=>subtract(p,cut));
+ const northRoads=Array.from({length:N+1},(_,i)=>[i*S-7,i*S+7,-27,SIZE+27]);
+ const eastRoads=Array.from({length:N+1},(_,i)=>[-27,SIZE+27,i*S-7,i*S+7]);
+ function surface(r,y,thickness,material,streetCuts=[]){
+  let pieces=[r];for(const cut of [...cityWays.cuts,...streetCuts])pieces=pieces.flatMap(p=>subtract(p,cut));
   for(const p of pieces){
    if(!surfaceBatches.has(material))surfaceBatches.set(material,[]);
    surfaceBatches.get(material).push([(p[0]+p[1])/2,y-thickness/2,(p[2]+p[3])/2,p[1]-p[0],thickness,p[3]-p[2]]);
@@ -76,11 +78,11 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays}){
  for(let i=0;i<=N;i++){
   const p=i*S;
   surface([p-7,p+7,-27,SIZE+27],.06,.12,roadMat);
-  surface([p-11.5,p-6.5,-27,SIZE+27],.1,.17,walkMat);
-  surface([p+6.5,p+11.5,-27,SIZE+27],.1,.17,walkMat);
-  surface([-27,SIZE+27,p-7,p+7],.06,.12,roadMat);
-  surface([-27,SIZE+27,p-11.5,p-6.5],.1,.17,walkMat);
-  surface([-27,SIZE+27,p+6.5,p+11.5],.1,.17,walkMat);
+  surface([p-11.5,p-6.5,-27,SIZE+27],.1,.17,walkMat,eastRoads);
+  surface([p+6.5,p+11.5,-27,SIZE+27],.1,.17,walkMat,eastRoads);
+  surface([-27,SIZE+27,p-7,p+7],.06,.12,roadMat,northRoads);
+  surface([-27,SIZE+27,p-11.5,p-6.5],.1,.17,walkMat,northRoads);
+  surface([-27,SIZE+27,p+6.5,p+11.5],.1,.17,walkMat,northRoads);
  }
  for(const [material,items] of surfaceBatches){
   const inst=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),material,items.length),obj=new THREE.Object3D();
@@ -92,14 +94,31 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays}){
  const dashes=new THREE.InstancedMesh(dashGeo,line,dashCount),dashObj=new THREE.Object3D();let di=0;
  const cutPoint=(x,z)=>cityWays.cuts.some(r=>x>=r[0]-2&&x<=r[1]+2&&z>=r[2]-2&&z<=r[3]+2);
  for(let i=0;i<=N;i++)for(let t=8;t<SIZE;t+=10){
-  if(!cutPoint(i*S,t)){
+  if(Math.abs(t-Math.round(t/S)*S)>13&&!cutPoint(i*S,t)){
    dashObj.position.set(i*S,.075,t);dashObj.rotation.set(0,0,0);dashObj.updateMatrix();dashes.setMatrixAt(di++,dashObj.matrix);
   }
-  if(!cutPoint(t,i*S)){
+  if(Math.abs(t-Math.round(t/S)*S)>13&&!cutPoint(t,i*S)){
    dashObj.position.set(t,.075,i*S);dashObj.rotation.set(0,Math.PI/2,0);dashObj.updateMatrix();dashes.setMatrixAt(di++,dashObj.matrix);
   }
  }
  dashes.count=di;dashes.instanceMatrix.needsUpdate=true;city.add(dashes);
+ // Zebra crossings sit on the roadway outside each intersection.
+ const stripes=[];
+ const overlapsCut=(x,z,w,d)=>cityWays.cuts.some(r=>x+w/2>r[0]&&x-w/2<r[1]&&z+d/2>r[2]&&z-d/2<r[3]);
+ for(let i=1;i<N;i++)for(let j=1;j<N;j++){
+  const x=i*S,z=j*S;
+  for(const side of [-1,1])for(let k=0;k<8;k++){
+   const offset=(k-3.5)*1.55;
+   const a=[x+offset,z+side*9.5,.72,3.4],b=[x+side*9.5,z+offset,3.4,.72];
+   for(const q of [a,b])if(!overlapsCut(...q))stripes.push(q);
+  }
+ }
+ if(stripes.length){
+  const paint=new THREE.MeshStandardMaterial({color:0xe4e4dc,roughness:.92});
+  const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),paint,stripes.length),obj=new THREE.Object3D();
+  stripes.forEach(([x,z,w,d],i)=>{obj.position.set(x,.078,z);obj.scale.set(w,.018,d);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix)});
+  mesh.instanceMatrix.needsUpdate=true;mesh.receiveShadow=true;city.add(mesh);
+ }
  // Waterways and traversable crossings.
  const waterMap=surfaceTexture(0x286579,0x71a4a8,1600);waterMap.repeat.set(12,12);
  const waterMat=mat(0xffffff,.27,.22,waterMap),quay=mat(0x626968,.92),steelWay=mat(0x586872,.65,.55);

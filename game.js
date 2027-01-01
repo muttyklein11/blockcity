@@ -1,3 +1,4 @@
+import { createBlockCityRenderer } from './engine3d.js';
 'use strict';
 const $=id=>document.getElementById(id);
 const R=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.random()*a.length|0], clamp=(v,a,b)=>v<a?a:v>b?b:v;
@@ -538,29 +539,10 @@ function camera(aspect,tx,tz,ind){
  for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=P[k*4+r]*V[c*4+k];vp[c*4+r]=s}}
 function project(x,y,z){const m=vp,w=m[3]*x+m[7]*y+m[11]*z+m[15];if(w<=0)return null;return[((m[0]*x+m[4]*y+m[8]*z+m[12])/w+1)/2*lab.width,(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/w)/2*lab.height]}
 function render(){
- const dpr=Math.min(devicePixelRatio||1,1.5),w=innerWidth*dpr|0,h=innerHeight*dpr|0;
- if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}if(lab.width!==innerWidth){lab.width=innerWidth}if(lab.height!==innerHeight)lab.height=innerHeight;
- const me=player.car||player,al=altitude(),ind=al<3?inside(me):undefined,range=90+al*3,far=Math.min(380,150+al*5);camera(w/h,me.x,me.z,ind);
- const daylight=.5+.5*Math.sin(time*.012-Math.PI/2);gl.viewport(0,0,w,h);gl.clearColor(.018+.602*daylight,.028+.712*daylight,.065+.805*daylight,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- gl.uniformMatrix4fv(U.vp,false,vp);gl.uniform3f(U.eye,eye[0],eye[1],eye[2]);gl.uniform1f(U.fs,70+Math.min(180,al*4));gl.uniform1f(U.day,daylight);bound=null;
- drawStatic(base);for(const c of chunks)if(Math.hypot(c.x-me.x,c.z-me.z)<far+90)drawStatic(c.mesh);
- /* hide upper floors of the building you are in, and any between you and the camera */
- const blocksView=b=>{if(al>3)return false;for(let t=0;t<=1;t+=.1){const px=me.x+(eye[0]-me.x)*t,pz=me.z+(eye[2]-me.z)*t;if(Math.abs(px-b.x)<b.w/2+1&&Math.abs(pz-b.z)<b.d/2+1)return true}return false};
- for(const b of buildings)if(b!==ind&&dist(b,me)<far&&!blocksView(b))drawStatic(b.mesh);
- const vis=o=>Math.abs(o.x-me.x)<90&&Math.abs(o.z-me.z)<90;
- for(const c of cars)if(Math.abs(c.x-me.x)<range&&Math.abs(c.z-me.z)<range)flies(c)?drawAir(c):drawCar(c);
- for(const p of peds)if(vis(p)&&al<45)drawPed(p,p.shirt,p.skin,p.state==='fight'&&p.kind!=='civ');
- for(const r of rockets)box(r.x,r.y??1.3,r.z,r.a,0,0,0,.3,.3,1.1,[1,.5,.1]);
- if(!player.car)drawPed(player,[.1,.75,.7],SKIN[1],player.gun>0);
- for(const d of drops)box(d.x,0,d.z,time*3,0,.5,0,.5,.3,.15,[.2,1,.3]);
- for(const s of shots)box(s.x,1.3,s.z,s.a,0,0,s.len/2,.05,.05,s.len,[1,.95,.5]);
- for(const s of sparks)box(s.x,s.y,s.z,0,0,0,0,.22,.22,.22,s.c);
- if(job){box(job.x,0,job.z,time*2,0,6+Math.sin(time*3)*.5,0,1.2,1.2,1.2,[1,.9,.1]);box(job.x,0,job.z,0,0,.2,0,4,.08,4,[1,.85,.1])}
- lx.clearRect(0,0,lab.width,lab.height);lx.textAlign='center';lx.font='bold 13px sans-serif';
- const text=(t,x,y,z,col)=>{const p=project(x,y,z);if(!p)return;lx.fillStyle='#000a';lx.fillText(t,p[0]+1,p[1]+1);lx.fillStyle=col;lx.fillText(t,p[0],p[1])};
- for(const b of buildings)if(b.type!=='home'&&b!==ind&&al<6&&dist(b,me)<45)text(b.name,b.x,4.2,b.doorz,'#ffe27a');
- for(const p of peds)if(p.state!=='dead'&&dist(p,me)<(p.kind==='clerk'?9:6)&&los(me,p))text(p.type==='story'?'★ SAL (USE)':p.kind==='clerk'?'USE':p.name,p.x,2.8,p.z,p.kind==='gang'?'#f66':'#fff');
- hud();minimap(me)}
+ const me=player.car||player;
+ threeRenderer.render({player,cars,peds,rockets,drops,shots,sparks,job,time,yaw,daylight:.5+.5*Math.sin(time*.012-Math.PI/2),altitude:altitude()});
+ hud();minimap(me);
+}
 const ICON={gun:['G','#f55'],food:['F','#fa3'],hosp:['+','#fff'],bank:['$','#7f7'],job:['J','#3fd'],cop:['P','#69f'],club:['C','#d7f']};
 function hud(){$('money').textContent='$'+player.money;$('hp').textContent='♥ '+Math.ceil(Math.max(0,player.hp))+(player.armor>0?'  ⛨ '+Math.ceil(player.armor):'');
  $('gun').textContent=flies(player.car)?'MISSILES  ▲ '+Math.round(player.car.y||0)+'m':GUNS[player.gun].n+(player.gun?' '+player.ammo[player.gun]:'');$('stars').textContent=wanted?'★'.repeat(wanted):'';
@@ -582,9 +564,10 @@ function minimap(me){const k=1.7;mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#455
  mc.setTransform(1,0,0,1,120,120);mc.rotate(-angDiff(player.a,yaw));mc.fillStyle='#fff';mc.beginPath();mc.moveTo(0,-10);mc.lineTo(7,8);mc.lineTo(-7,8);mc.fill()}
 
 buildWorld();{const a=[];addBox(a,0,0,0,1,1,1,[1,1,1]);cube=mesh(a)}populate();
+const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks});
 let last=performance.now();
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 /* revision tag: bump on every upload */
-{const v=document.createElement('div');v.textContent='REV 9 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}
+{const v=document.createElement('div');v.textContent='REV 10 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}

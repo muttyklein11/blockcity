@@ -33,6 +33,21 @@ function wallDist(x,z,dx,dz,max){for(let t=.5;t<max;t+=.5){const px=x+dx*t,pz=z+
 const los=(a,b)=>{const d=dist(a,b);return d<1||wallDist(a.x,a.z,(b.x-a.x)/d,(b.z-a.z)/d,d)>=d};
 
 const buildings=[],blocks=[],clerks=[];
+function districtAt(i,j){
+ if(i>=12&&i<=16&&j>=8&&j<=19)return 'Central Park';
+ if(i>=10&&i<=18&&j>=10&&j<=21)return 'Midtown Manhattan';
+ if(i>=7&&i<=12&&j>=20&&j<=26)return 'Financial District';
+ if(i>=18&&i<=25&&j>=20&&j<=26)return 'Brooklyn Heights';
+ if(i>=18&&i<=26&&j>=8&&j<=16)return 'Williamsburg';
+ if(i>=18&&i<=26&&j>=16&&j<=20)return 'DUMBO Waterfront';
+ if(i>=5&&i<=11&&j>=6&&j<=15)return 'Upper Manhattan';
+ return 'Outer Boroughs';
+}
+const NYC_LANDMARKS={
+ '17,18,0':'Empire State Building',
+ '17,20,1':'Chrysler Building',
+ '9,24,0':'One World Trade Center'
+};
 const TYPES={gun:['AMMO SHACK',[.75,.25,.2]],food:['BURGER BARN',[.95,.65,.15]],hosp:['HOSPITAL',[.92,.92,.95]],bank:['CITY BANK',[.75,.72,.6]],
  job:['JOB OFFICE',[.25,.65,.55]],cop:['POLICE',[.2,.3,.7]],home:['APARTMENTS',null],club:['CLUB NEON',[.55,.2,.65]]};
 const WALLS=[[.72,.42,.32],[.6,.62,.66],[.8,.7,.52],[.45,.55,.7],[.68,.52,.62],[.5,.62,.48]];
@@ -57,14 +72,18 @@ function buildWorld(){
   const pad=i===PAD.i&&j===PAD.j;
   if(pad){addBox(g,cx,.09,cz,26,.04,26,[.3,.3,.33]);addBox(g,cx,.12,cz,2,.02,14,white);addBox(g,cx-5,.12,cz,2,.02,14,white);addBox(g,cx+5,.12,cz,2,.02,14,white);addBox(g,cx,.13,cz,10,.02,2,white);continue}
   if(!special[i+','+j]&&(i+2*j)%6===1)special[i+','+j]=[['gun','food','home','home'],['hosp','home','cop','food'],['club','bank','food','home'],['job','home','gun','home']][i%4];
-  const park=!special[i+','+j]&&(i*7+j*3)%9===4;
+  const district=districtAt(i,j);
+  const centralPark=district==='Central Park';
+  const landmarkBlock=Object.keys(NYC_LANDMARKS).some(k=>k.startsWith(i+','+j+','));
+  const park=centralPark||(!special[i+','+j]&&!landmarkBlock&&(i*7+j*3)%9===4);
   if(park){addBox(g,cx,.09,cz,w-6,.04,w-6,[.3,.62,.3]);addBox(g,cx,.13,cz,w-6,.02,3,[.75,.68,.5]);
-   for(let k=0;k<14;k++){const tx=x0+R(5,w-5),tz=z0+R(5,w-5);if(Math.abs(tz-cz)<3)continue;
+   for(let k=0;k<(centralPark?6:14);k++){const tx=x0+R(5,w-5),tz=z0+R(5,w-5);if(Math.abs(tz-cz)<3)continue;
     addBox(low,tx,1.2,tz,.6,2.4,.6,[.4,.26,.15]);addBox(low,tx,2.8,tz,3.2,2.1,3.2,[.16,R(.34,.48),.18]);addBox(low,tx,4.2,tz,2.6,2,2.6,[.18,R(.4,.55),.22]);addBox(low,tx,5.5,tz,1.7,1.5,1.7,[.22,.55,.25]);addBox(low,tx,6.35,tz,.8,.9,.8,[.25,.58,.27]);addCol(tx,tz,.7,.7)}
    continue}
   for(let q=0;q<4;q++){
    const bx=x0+(q%2?29.5:10.5),bz=z0+(q>1?29.5:10.5),type=(special[i+','+j]||[])[q]||'home';
-   building(g,low,bx,bz,R(13,14.6),R(12,14),q>1?1:-1,type)}
+   const landmark=NYC_LANDMARKS[i+','+j+','+q]||null;
+   building(g,low,bx,bz,R(13,14.6),R(12,14),q>1?1:-1,type,district,landmark)}
   for(const [lxp,lzp] of [[1,1],[w-1,1],[1,w-1],[w-1,w-1]]){const px=x0+lxp,pz=z0+lzp;
    addBox(low,px,2.5,pz,.25,5,.25,[.2,.2,.22]);addBox(low,px,5.1,pz,.8,.35,.8,[1,.95,.6]);addCol(px,pz,.3,.3)}
  }
@@ -74,8 +93,16 @@ function buildWorld(){
   for(let x=x0+8;x<x1-12;x+=12)addBox(bg,x,.09,rz,6,.02,.7,white);}
  base=mesh(bg);chunks=[...parts.values()].map(c=>({x:c.x,z:c.z,mesh:mesh(c.v)}));
 }
-function building(g,low,x,z,w,d,face,type){
- const col=TYPES[type][1]||pick(WALLS),T=.5,HH=3.2,door=3.4,h=type==='home'?R(7,22):type==='bank'?11:7.5;
+function building(g,low,x,z,w,d,face,type,district='Outer Boroughs',landmark=null){
+ const col=TYPES[type][1]||pick(WALLS),T=.5,HH=3.2,door=3.4;
+ let h=type==='home'?R(7,22):type==='bank'?11:7.5;
+ if(district==='Midtown Manhattan')h=R(24,48);
+ else if(district==='Financial District')h=R(22,52);
+ else if(district==='Upper Manhattan')h=R(13,27);
+ else if(district==='Brooklyn Heights')h=R(8,13);
+ else if(district==='Williamsburg')h=R(12,25);
+ else if(district==='DUMBO Waterfront')h=R(8,17);
+ if(landmark)h=landmark==='One World Trade Center'?62:landmark==='Empire State Building'?58:55;
  const front=z+face*(d/2-T/2),back=z-face*(d/2-T/2),side=(w-door)/2;
  const wall=(px,pz,sx,sz,c)=>{addBox(low,px,HH/2,pz,sx,HH,sz,c);addCol(px,pz,sx,sz)};
  addBox(g,x,.1,z,w,.08,d,type==='hosp'?[.75,.85,.85]:type==='club'?[.18,.12,.25]:[.55,.42,.3]);
@@ -98,7 +125,7 @@ function building(g,low,x,z,w,d,face,type){
  addBox(up,x,HH+(h-HH)/2,z,w,h-HH,d,col);addBox(up,x,h+.2,z,w+.4,.4,d+.4,dark);
  for(let y=5;y<h-1;y+=3){for(let k=-w/2+2;k<w/2-1;k+=3){const c=Math.random()<.3?[1,.92,.55]:[.25,.38,.55];addBox(up,x+k,y,z+d/2,1.4,1.6,.08,c);addBox(up,x+k,y,z-d/2,1.4,1.6,.08,c)}}
  addBox(up,x,HH+.35,z+face*(d/2+.5),door+2,.3,1.2,dark);
- buildings.push({x,z,w,d,h,face,type,name:TYPES[type][0],mesh:mesh(up),doorz:z+face*d/2});
+ buildings.push({x,z,w,d,h,face,type,district,landmark,name:landmark||TYPES[type][0],mesh:mesh(up),doorz:z+face*d/2});
 }
 function white(){return[.93,.93,.96]}
 const inside=o=>buildings.find(b=>Math.abs(o.x-b.x)<b.w/2&&Math.abs(o.z-b.z)<b.d/2);
@@ -518,7 +545,34 @@ function render(){
  hud();minimap(me);
 }
 const ICON={gun:['G','#f55'],food:['F','#fa3'],hosp:['+','#fff'],bank:['$','#7f7'],job:['J','#3fd'],cop:['P','#69f'],club:['C','#d7f']};
-function hud(){$('money').textContent='$'+player.money;$('hp').textContent='♥ '+Math.ceil(Math.max(0,player.hp))+(player.armor>0?'  ⛨ '+Math.ceil(player.armor):'');
+function hud(){$('money').textContent='
+ $('gun').textContent=flies(player.car)?'MISSILES  ▲ '+Math.round(player.car.y||0)+'m':GUNS[player.gun].n+(player.gun?' '+player.ammo[player.gun]:'');$('stars').textContent=wanted?'★'.repeat(wanted):'';
+ $('job').textContent=job?job.text+(isFinite(job.left)?' ('+Math.ceil(job.left)+'s)':''):''}
+const mc=$('map').getContext('2d');
+function minimap(me){const k=1.7;mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#455';mc.fillRect(0,0,240,240);
+ mc.translate(120,120);mc.rotate(yaw+Math.PI);mc.scale(k,k);mc.translate(-me.x,-me.z);
+ mc.fillStyle='#99a';const close=(x,z)=>Math.abs(x-me.x)<100&&Math.abs(z-me.z)<100;for(const b of blocks)if(close(b.x0,b.z0))mc.fillRect(b.x0,b.z0,b.w,b.w);
+ mc.fillStyle='#555';mc.fillRect(AIR.i0*S-H,AIR.j0*S-H,(AIR.i1-AIR.i0+1)*S+W,(AIR.j1-AIR.j0+1)*S+W);
+ mc.fillStyle='#667';for(const b of buildings)if(close(b.x,b.z))mc.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);
+ const mark=(o,t,c,clampIt)=>{let dx=o.x-me.x,dz=o.z-me.z,d=Math.hypot(dx,dz);if(d>62){if(!clampIt)return;dx*=62/d;dz*=62/d}
+  mc.save();mc.translate(me.x+dx,me.z+dz);mc.rotate(-yaw-Math.PI);mc.fillStyle='#000c';mc.beginPath();mc.arc(0,0,5,0,7);mc.fill();mc.fillStyle=c;mc.font='bold 8px sans-serif';mc.textAlign='center';mc.fillText(t,0,3);mc.restore()};
+ for(const b of buildings)if(ICON[b.type])mark(b,ICON[b.type][0],ICON[b.type][1]);
+ if(story<STORY.length&&!(job&&job.story))mark(sal,'★','#fc3',true);
+ for(const p of peds)if(p.state!=='dead'&&(p.kind==='cop'&&wanted||p.job)){mc.fillStyle=p.job?'#f22':'#36f';mc.fillRect(p.x-2,p.z-2,4,4)}
+ for(const c of cars)if(c.kind==='cop'&&!c.dead){mc.fillStyle='#36f';mc.fillRect(c.x-2,c.z-2,4,4)}
+ mark({x:(AIR.i0+2.5)*S,z:(AIR.j1+.5)*S},'✈','#fff',true);mark({x:PAD.i*S+27,z:PAD.j*S+27},'H','#f80',true);
+ if(job)mark(job,'!','#ff0',true);
+ mc.setTransform(1,0,0,1,120,120);mc.rotate(-angDiff(player.a,yaw));mc.fillStyle='#fff';mc.beginPath();mc.moveTo(0,-10);mc.lineTo(7,8);mc.lineTo(-7,8);mc.fill()}
+
+buildWorld();{const a=[];addBox(a,0,0,0,1,1,1,[1,1,1]);cube=mesh(a)}populate();
+const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks});
+let last=performance.now();
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
+function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+/* revision tag: bump on every upload */
+{const v=document.createElement('div');v.textContent='REV 20 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}
++player.money;$('hp').textContent='♥ '+Math.ceil(Math.max(0,player.hp))+(player.armor>0?'  ⛨ '+Math.ceil(player.armor):'');$('district').textContent=districtAt(Math.floor(player.x/S),Math.floor(player.z/S));
  $('gun').textContent=flies(player.car)?'MISSILES  ▲ '+Math.round(player.car.y||0)+'m':GUNS[player.gun].n+(player.gun?' '+player.ammo[player.gun]:'');$('stars').textContent=wanted?'★'.repeat(wanted):'';
  $('job').textContent=job?job.text+(isFinite(job.left)?' ('+Math.ceil(job.left)+'s)':''):''}
 const mc=$('map').getContext('2d');

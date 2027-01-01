@@ -5,6 +5,51 @@ const R=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.random()*a.length|0], clamp
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const N=28,S=54,W=14,H=W/2,SIZE=N*S;
+// Shared, stylized waterways and road crossings. Coordinates follow the game grid.
+const CITY_WAYS=(()=>{
+ const channels=[
+  {axis:'x',a:19*S+H,b:20*S-H,lo:-H,hi:SIZE+H,name:'East River',
+   links:[{v:10*S,name:'Ed Koch Queensboro Bridge',style:'truss'},{v:14*S,name:'Queens Midtown Tunnel',style:'tunnel'},
+    {v:17*S,name:'Williamsburg Bridge',style:'truss'},{v:21*S,name:'Hugh L. Carey Tunnel',style:'tunnel'},
+    {v:24*S,name:'Brooklyn Bridge',style:'stone'},{v:26*S,name:'Manhattan Bridge',style:'suspension'}]},
+  {axis:'z',a:22*S+H,b:23*S-H,lo:-H,hi:7*S-H,name:'New York Harbor',
+   links:[{v:2*S,name:'Verrazzano-Narrows Bridge',style:'suspension'},{v:5*S,name:'Harbor Bridge',style:'truss'}]},
+  {axis:'z',a:7*S+H,b:8*S-H,lo:-H,hi:10*S-H,name:'Harlem River',
+   links:[{v:2*S,name:'Broadway Bridge',style:'truss'},{v:5*S,name:'Macombs Dam Bridge',style:'truss'},{v:8*S,name:'145th Street Bridge',style:'suspension'}]}
+ ];
+ const rect=(axis,u0,u1,v0,v1)=>axis==='x'?[u0,u1,v0,v1]:[v0,v1,u0,u1];
+ const cuts=[],water=[],crossings=[];
+ for(const c of channels){
+  const r=rect(c.axis,c.a,c.b,c.lo,c.hi);water.push(r);cuts.push(r);
+  for(const l of c.links){
+   const t={...l,axis:c.axis,a:c.a,b:c.b};crossings.push(t);
+   if(l.style==='tunnel')cuts.push(rect(c.axis,c.a-38,c.b+38,l.v-H,l.v+H));
+  }
+ }
+ const contains=(r,x,z)=>x>=r[0]&&x<=r[1]&&z>=r[2]&&z<=r[3];
+ const tunnelAt=(x,z)=>crossings.find(t=>t.style==='tunnel'&&Math.abs((t.axis==='x'?z:x)-t.v)<=H&&(t.axis==='x'?x:z)>=t.a-38&&(t.axis==='x'?x:z)<=t.b+38);
+ function elevation(x,z){
+  const t=tunnelAt(x,z);if(!t)return 0;
+  const u=t.axis==='x'?x:z;
+  return -6*Math.max(0,Math.min(1,(u-(t.a-38))/38,((t.b+38)-u)/38));
+ }
+ function roadOpen(i,j,di,dj){
+  for(const t of crossings){
+   if(t.style!=='tunnel')continue;
+   const u=t.axis==='x'?i*S:j*S,v=t.axis==='x'?j*S:i*S;
+   const du=t.axis==='x'?di: dj,dv=t.axis==='x'?dj:di;
+   if(dv!==0&&du===0&&u>=t.a-38&&u<=t.b+38&&(v===t.v||v+dv*S===t.v))return false;
+  }
+  const x=(i+di*.5)*S,z=(j+dj*.5)*S;
+  if(!water.some(r=>contains(r,x,z)))return true;
+  return crossings.some(t=>{
+   const u=t.axis==='x'?x:z,v=t.axis==='x'?z:x;
+   return u>=t.a-1&&u<=t.b+1&&Math.abs(v-t.v)<H;
+  });
+ }
+ return {channels,cuts,water,crossings,rect,contains,tunnelAt,elevation,roadOpen};
+})();
+
 
 /* ---------- Three.js renderer integration ---------- */
 const cv=$('three'),lab=$('lab'),lx=lab.getContext('2d');
@@ -34,6 +79,11 @@ const los=(a,b)=>{const d=dist(a,b);return d<1||wallDist(a.x,a.z,(b.x-a.x)/d,(b.
 
 const buildings=[],blocks=[],clerks=[];
 function districtAt(i,j){
+ if(i<10&&j<7)return 'Bronx';
+ if(i<7&&j>=23)return 'Staten Island';
+ if(i<7&&j>=8&&j<22)return 'Brooklyn • Bay Ridge';
+ if(i>=23&&j<20)return 'Queens';
+ if(i>=20&&j>=8)return 'Brooklyn';
  if(i>=12&&i<=16&&j>=8&&j<=19)return 'Central Park';
  if(i>=10&&i<=18&&j>=10&&j<=21)return 'Midtown Manhattan';
  if(i>=7&&i<=12&&j>=20&&j<=26)return 'Financial District';
@@ -57,14 +107,23 @@ const isAir=(i,j)=>i>=AIR.i0&&i<=AIR.i1&&j>=AIR.j0&&j<=AIR.j1;
 // Midtown pilot: NYC Open Data Building Footprints, tax block 100839.
 // Projected, cropped and scaled to fit one existing game block. Heights are scaled too.
 const MIDTOWN_FOOTPRINTS=[{"h":40.83,"ring":[[-0.67,5.66],[7.8,5.64],[7.81,7.35],[7.83,10.87],[7.84,12.58],[7.87,17.14],[-0.6,17.17],[-0.87,17.17],[-1.45,17.17],[-2.73,17.17],[-5.29,17.18],[-5.32,11.42],[-4.05,11.42],[-4.07,9.4],[-4.08,7.59],[-4.09,5.67]]},{"h":33.97,"ring":[[14.18,18],[7.94,17.85],[7.77,2.1],[14.24,2.16]]},{"h":45.36,"ring":[[-5.47,-13.91],[7.79,-14.17],[7.84,-2.51],[-5.44,-2.13]]},{"h":12.12,"ring":[[-5.48,-17.99],[-5.44,-0.95],[-5.44,1.23],[-6.16,1.68],[-9.13,1.67],[-9.89,1.08],[-9.94,-18],[-7.84,-17.99]]},{"h":14.72,"ring":[[-9.94,-18],[-9.89,1.08],[-10.61,1.62],[-13.16,1.62],[-14.19,0.94],[-14.2,-0.26],[-14.24,-18]]}];
-function addMidtownPilot(cx,cz){
- for(const p of MIDTOWN_FOOTPRINTS){
+// Additional scaled samples from NYC Open Data building footprints.
+const BOROUGH_FOOTPRINTS={"brooklyn":[{"h":6.62,"ring":[[12.83,2.64],[12.78,3.11],[12.3,7.13],[11.82,11.12],[11.69,12.16],[8.46,11.76],[8.63,10.31],[9.11,6.28],[9.59,2.29],[9.6,2.24]]},{"h":6.24,"ring":[[-0.4,1.01],[-0.72,3.62],[-1.21,7.77],[-1.54,10.53],[-4.86,10.12],[-4.48,6.93],[-3.97,2.71],[-3.72,0.6]]},{"h":6.09,"ring":[[-13.71,-0.63],[-13.77,-0.1],[-14.3,4.32],[-14.83,8.73],[-14.85,8.89],[-18,8.51],[-17.92,7.83],[-17.39,3.46],[-16.86,-0.98],[-16.86,-1.01]]},{"h":4.38,"ring":[[14.46,-8.32],[17.67,-7.92],[17.05,-2.83],[13.84,-3.24]]},{"h":6.28,"ring":[[-10.07,-2.21],[-10.44,0.86],[-10.96,5.22],[-11.45,9.31],[-14.48,8.94],[-14.85,8.89],[-14.83,8.73],[-14.3,4.32],[-13.77,-0.1],[-13.71,-0.63],[-13.42,-3.07],[-10.02,-2.65]]},{"h":6.27,"ring":[[6.07,1.81],[5.64,5.36],[5.15,9.42],[4.92,11.33],[1.85,10.95],[2.13,8.64],[2.62,4.54],[3,1.43]]},{"h":6.68,"ring":[[11.69,12.16],[11.82,11.12],[12.3,7.13],[12.78,3.11],[12.83,2.64],[13.08,2.67],[13.29,0.9],[16.53,1.25],[15.96,5.32],[15.16,11.97],[15.09,12.58]]},{"h":6.08,"ring":[[-3.72,0.6],[-3.97,2.71],[-4.48,6.93],[-4.86,10.12],[-8.22,9.71],[-7.78,6.07],[-7.27,1.77],[-7.08,0.19]]},{"h":6.4,"ring":[[9.6,2.24],[9.59,2.29],[9.11,6.28],[8.63,10.31],[8.46,11.76],[4.92,11.33],[5.15,9.42],[5.64,5.36],[6.07,1.81],[9.27,2.2]]},{"h":6.26,"ring":[[3,1.43],[2.62,4.54],[2.13,8.64],[1.85,10.95],[-1.54,10.53],[-1.21,7.77],[-0.72,3.62],[-0.4,1.01]]},{"h":6.1,"ring":[[-7.08,0.19],[-7.27,1.77],[-7.78,6.07],[-8.22,9.71],[-11.45,9.31],[-10.96,5.22],[-10.44,0.86],[-10.07,-2.21],[-6.84,-1.81]]},{"h":3.67,"ring":[[18,-11.74],[17.52,-7.97],[11.08,-8.81],[11.56,-12.58]]}],"queens":[{"h":5.31,"ring":[[-12.54,-7.96],[-12.55,-2.86],[-18,-2.82],[-17.99,-15.82],[-12.49,-15.77],[-12.49,-15.77],[-12.52,-11.08],[-12.53,-8.21]]},{"h":7.36,"ring":[[-8.01,-10.6],[-8.04,-4.35],[-10.39,-4.37],[-10.37,-7.95],[-12.54,-7.96],[-12.53,-8.21],[-12.52,-11.08],[-12.49,-15.77],[-7.98,-15.73]]},{"h":7.34,"ring":[[-3.41,-15.7],[-3.44,-9.87],[-3.47,-4.87],[-3.48,-3.07],[-8.05,-3.1],[-8.04,-4.35],[-8.01,-10.6],[-7.98,-15.73]]},{"h":7.32,"ring":[[1.34,-5.36],[1.36,-9.25],[1.4,-15.66],[5.69,-15.63],[5.66,-9.47],[5.64,-5.32]]},{"h":7.11,"ring":[[1.4,-15.66],[1.36,-9.25],[1.34,-5.36],[1.34,-4.84],[-3.47,-4.87],[-3.44,-9.87],[-3.41,-15.7]]},{"h":6.64,"ring":[[17.91,1.92],[18,7.69],[11.94,7.78],[11.85,2]]},{"h":6.88,"ring":[[11.85,2],[11.94,7.78],[5.9,7.86],[5.78,0.42],[11.82,0.34]]},{"h":5.78,"ring":[[-6.25,14.9],[-6.25,13.82],[-6.28,9.5],[-6.29,8.75],[-1.23,8.72],[-1.2,13.82],[-1.19,14.88]]},{"h":5.75,"ring":[[-6.28,9.5],[-6.25,13.82],[-6.25,14.9],[-12.02,14.93],[-12.18,14.93],[-12.22,9.53]]},{"h":7.6,"ring":[[-12.22,9.53],[-12.18,14.93],[-12.18,14.99],[-12.18,16],[-15.19,16.01],[-17.61,16.02],[-17.65,9.32],[-12.22,9.29]]},{"h":9.19,"ring":[[17.62,-16.02],[17.79,-5.57],[17.82,-3.86],[11.77,-3.78],[11.69,-8.51],[11.57,-15.94]]}],"bronx":[{"h":14.56,"ring":[[-6.51,8.83],[-6.58,10.34],[-3.68,10.5],[2.66,10.84],[2.33,17.16],[-6.65,16.68],[-6.9,16.67],[-6.97,18],[-13.47,17.65],[-13,8.48]]},{"h":14.03,"ring":[[-6.08,-0.32],[-6.16,1.22],[-5.99,1.23],[2.85,1.7],[3.12,1.72],[2.8,8],[-1.77,7.75],[-6.44,7.5],[-6.51,8.83],[-13,8.48],[-12.89,6.38],[-12.53,-0.67]]},{"h":2.64,"ring":[[13.47,-13.1],[13.02,-5.48],[8.73,-5.75],[9.17,-13.36]]},{"h":14.17,"ring":[[-6.07,-9.59],[-10.01,-9.8],[-12.06,-9.91],[-11.65,-18],[-11.33,-17.98],[0.84,-17.33],[5.38,-17.08],[5.04,-10.39],[-0.76,-10.71],[-4.38,-10.9],[-5.4,-11.58],[-6.22,-10.89]]},{"h":13.64,"ring":[[-6.07,-9.59],[-5.42,-9.55],[-5.5,-7.97],[-1.71,-7.77],[3.59,-7.48],[3.28,-1.32],[-3.8,-1.7],[-6,-1.82],[-6.08,-0.32],[-12.53,-0.67],[-12.45,-2.31],[-12.06,-9.91],[-10.01,-9.8]]}],"staten":[{"h":2,"ring":[[13.78,-4.3],[12.58,-0.43],[10.26,-1.16],[11.46,-5.03]]},{"h":2.85,"ring":[[0.31,3.16],[-0.94,7.27],[-4.7,6.1],[-3.45,2]]},{"h":6.62,"ring":[[5.13,7.52],[4.19,11.17],[3.42,10.97],[3.18,11.93],[-0.95,10.85],[1.04,3.15],[3.37,3.76],[3.1,4.79],[4.73,5.21],[5.66,5.46]]},{"h":6.39,"ring":[[13.83,8.1],[11.25,15.19],[7.03,13.64],[7.45,12.5],[7.01,12.34],[8.86,7.27],[9.29,7.44],[10.28,4.73],[12.59,5.58],[11.92,7.4]]},{"h":4.51,"ring":[[-5.68,2.22],[-7.51,8.77],[-8.29,8.55],[-8.53,9.42],[-12.23,8.37],[-12.01,7.58],[-12.53,7.43],[-11.96,5.4],[-12.38,5.28],[-12.96,5.12],[-12.42,3.2],[-12.34,2.88],[-12.48,2.84],[-13.84,2.45],[-13.38,0.8],[-13.05,-0.37],[-7.51,1.2],[-7.64,1.66]]},{"h":4.26,"ring":[[-7.24,-4.55],[-8.6,-0.15],[-18,-3.08],[-16.65,-7.48]]},{"h":6.11,"ring":[[-11.91,-12.36],[-4.24,-10.28],[-5.06,-7.22],[-13.06,-9.39],[-12.24,-12.45]]},{"h":6.46,"ring":[[-3.57,-13.14],[-3.19,-13.03],[-3.94,-10.2],[-4.24,-10.28],[-11.91,-12.36],[-11.15,-15.19]]},{"h":2.44,"ring":[[2.1,-4.04],[1.38,-1.25],[-2.81,-2.34],[-2.1,-5.13]]},{"h":2.25,"ring":[[10.76,-5.31],[9.49,-1.35],[7.16,-2.11],[8.43,-6.06]]},{"h":1.78,"ring":[[18,-10.98],[17.29,-9.09],[13.04,-10.7],[14.54,-14.7],[17.46,-13.59],[16.67,-11.48]]}]};
+const FOOTPRINT_BLOCKS={
+ '14,21':{name:'Midtown Manhattan',data:MIDTOWN_FOOTPRINTS},
+ '22,23':{name:'Brooklyn',data:BOROUGH_FOOTPRINTS.brooklyn},
+ '24,15':{name:'Queens',data:BOROUGH_FOOTPRINTS.queens},
+ '4,6':{name:'Bronx',data:BOROUGH_FOOTPRINTS.bronx},
+ '4,25':{name:'Staten Island',data:BOROUGH_FOOTPRINTS.staten}
+};
+function addFootprintPilot(cx,cz,pilot){
+ for(const p of pilot.data){
   const ring=p.ring.map(([x,z])=>[cx+x,cz+z]),xs=ring.map(v=>v[0]),zs=ring.map(v=>v[1]);
   const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
   const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0;
   addCol(x,z,w,d);
-  buildings.push({x,z,w,d,h:p.h,face:1,type:'home',district:'Midtown Manhattan',
-   name:'Midtown building',landmark:null,footprint:ring,doorz:z1});
+  buildings.push({x,z,w,d,h:p.h,face:1,type:'home',district:pilot.name,
+   name:pilot.name+' building',landmark:null,footprint:ring,doorz:z1});
  }
 }
 function buildWorld(){
@@ -79,7 +138,7 @@ function buildWorld(){
  const special={'2,2':['gun','food','job','bank'],'3,2':['hosp','cop','food','home'],'0,0':['home','food','gun','home'],'5,5':['bank','club','gun','home'],'1,4':['job','food','hosp','club'],'4,1':['gun','job','cop','food'],
   '7,2':['hosp','food','gun','bank'],'2,7':['cop','job','club','food'],'7,7':['bank','gun','hosp','food'],'4,5':['food','home','job','home'],'8,0':['club','gun','home','food']};
  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
-  const x0=i*S+H,z0=j*S+H,w=S-W,cx=x0+w/2,cz=z0+w/2;if(isAir(i,j))continue;
+  const x0=i*S+H,z0=j*S+H,w=S-W,cx=x0+w/2,cz=z0+w/2;if(isAir(i,j)||CITY_WAYS.water.some(r=>CITY_WAYS.contains(r,cx,cz)))continue;
   const g=part(cx,cz),low=g;blocks.push({x0,z0,w});
   addBox(g,cx,.02,cz,w,.1,w,walk);
   const pad=i===PAD.i&&j===PAD.j;
@@ -88,18 +147,37 @@ function buildWorld(){
   const district=districtAt(i,j);
   const centralPark=district==='Central Park';
   const landmarkBlock=Object.keys(NYC_LANDMARKS).some(k=>k.startsWith(i+','+j+','));
-  const park=centralPark||(!special[i+','+j]&&!landmarkBlock&&(i*7+j*3)%9===4);
+  const pilot=FOOTPRINT_BLOCKS[i+','+j];
+  const park=!pilot&&(centralPark||(!special[i+','+j]&&!landmarkBlock&&(i*7+j*3)%9===4));
   if(park){addBox(g,cx,.09,cz,w-6,.04,w-6,[.3,.62,.3]);addBox(g,cx,.13,cz,w-6,.02,3,[.75,.68,.5]);
    for(let k=0;k<(centralPark?6:14);k++){const tx=x0+R(5,w-5),tz=z0+R(5,w-5);if(Math.abs(tz-cz)<3)continue;
     addBox(low,tx,1.2,tz,.6,2.4,.6,[.4,.26,.15]);addBox(low,tx,2.8,tz,3.2,2.1,3.2,[.16,R(.34,.48),.18]);addBox(low,tx,4.2,tz,2.6,2,2.6,[.18,R(.4,.55),.22]);addBox(low,tx,5.5,tz,1.7,1.5,1.7,[.22,.55,.25]);addBox(low,tx,6.35,tz,.8,.9,.8,[.25,.58,.27]);addCol(tx,tz,.7,.7)}
    continue}
-  if(i===14&&j===21){addMidtownPilot(cx,cz);continue}
+  if(pilot){addFootprintPilot(cx,cz,pilot);continue}
   for(let q=0;q<4;q++){
    const bx=x0+(q%2?29.5:10.5),bz=z0+(q>1?29.5:10.5),type=(special[i+','+j]||[])[q]||'home';
    const landmark=NYC_LANDMARKS[i+','+j+','+q]||null;
    building(g,low,bx,bz,R(13,14.6),R(12,14),q>1?1:-1,type,district,landmark)}
   for(const [lxp,lzp] of [[1,1],[w-1,1],[1,w-1],[w-1,w-1]]){const px=x0+lxp,pz=z0+lzp;
    addBox(low,px,2.5,pz,.25,5,.25,[.2,.2,.22]);addBox(low,px,5.1,pz,.8,.35,.8,[1,.95,.6]);addCol(px,pz,.3,.3)}
+ }
+ // Water barriers leave each bridge and tunnel approach open.
+ for(const c of CITY_WAYS.channels){
+  let edge=c.lo;
+  const block=(v0,v1)=>{
+   if(v1<=v0)return;
+   const r=CITY_WAYS.rect(c.axis,c.a,c.b,v0,v1);
+   addCol((r[0]+r[1])/2,(r[2]+r[3])/2,r[1]-r[0],r[3]-r[2]);
+  };
+  for(const l of [...c.links].sort((a,b)=>a.v-b.v)){
+   block(edge,l.v-H);edge=l.v+H;
+   const start=l.style==='tunnel'?c.a-38:c.a,end=l.style==='tunnel'?c.b+38:c.b;
+   for(const side of [-1,1]){
+    const r=CITY_WAYS.rect(c.axis,start,end,l.v+side*H-.18,l.v+side*H+.18);
+    addCol((r[0]+r[1])/2,(r[2]+r[3])/2,r[1]-r[0],r[3]-r[2]);
+   }
+  }
+  block(edge,c.hi);
  }
  { /* airport: one long apron and runway */
   const x0=AIR.i0*S-H,x1=(AIR.i1+1)*S+H,z0=AIR.j0*S-H,z1=(AIR.j1+1)*S+H,cx=(x0+x1)/2,rz=(AIR.j1+.5)*S;
@@ -170,7 +248,7 @@ function laneCar(kind,i,j,d){const r=rightOf(d),t=R(12,S-12),x=i*S+d[0]*t+r[0]*3
  const c=makeCar(x,z,Math.atan2(d[0],d[1]),kind);c.driver='ai';c.dir=d;c.node=[i+d[0],j+d[1]];c.wp=[entry(c.node,d)];return c}
 const entry=(n,d)=>{const r=rightOf(d);return[n[0]*S-d[0]*H+r[0]*3.5,n[1]*S-d[1]*H+r[1]*3.5]};
 function spawnTraffic(){for(let k=0;k<80;k++){const d=pick(DIRS),i=clamp(Math.round(player.x/S+R(-3,3)),0,N),j=clamp(Math.round(player.z/S+R(-3,3)),0,N);
- if(i+d[0]<0||i+d[0]>N||j+d[1]<0||j+d[1]>N)continue;const q=Math.random(),c=laneCar(q<.12?'taxi':q<.3?'bike':'civ',i,j,d);
+ if(i+d[0]<0||i+d[0]>N||j+d[1]<0||j+d[1]>N||!CITY_WAYS.roadOpen(i,j,d[0],d[1]))continue;const q=Math.random(),c=laneCar(q<.12?'taxi':q<.3?'bike':'civ',i,j,d);
  if(dist(c,player)<25||cars.some(o=>dist(o,c)<9))continue;return c}return null}
 function populate(){
  for(let i=0;i<120;i++)peds.push(sidewalkPed());
@@ -346,6 +424,8 @@ function updateDriver(c,dt){
   [tx,tz]=c.wp[0];
   if(Math.hypot(tx-c.x,tz-c.z)<4){c.wp.shift();
    if(!c.wp.length){let opts=DIRS.filter(d=>!(d[0]===-c.dir[0]&&d[1]===-c.dir[1])&&c.node[0]+d[0]>=0&&c.node[0]+d[0]<=N&&c.node[1]+d[1]>=0&&c.node[1]+d[1]<=N);
+    opts=opts.filter(d=>CITY_WAYS.roadOpen(c.node[0],c.node[1],d[0],d[1]));
+    if(!opts.length)opts=[[-c.dir[0],-c.dir[1]]];
     let d=pick(opts);if(chase){const s=o=>Math.hypot((c.node[0]+o[0])*S-tgt.x,(c.node[1]+o[1])*S-tgt.z);d=opts.sort((a,b)=>s(a)-s(b))[0]}
     const r=rightOf(d),n=c.node,exit=[n[0]*S+d[0]*H+r[0]*3.5,n[1]*S+d[1]*H+r[1]*3.5];c.dir=d;c.node=[n[0]+d[0],n[1]+d[1]];c.wp=[exit,entry(c.node,d)]}}}
  const da=angDiff(Math.atan2(tx-c.x,tz-c.z),c.a);c.a+=clamp(da,-3*dt,3*dt);
@@ -571,6 +651,8 @@ const mc=$('map').getContext('2d');
 function minimap(me){const k=1.7;mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#455';mc.fillRect(0,0,240,240);
  mc.translate(120,120);mc.rotate(yaw+Math.PI);mc.scale(k,k);mc.translate(-me.x,-me.z);
  mc.fillStyle='#99a';const close=(x,z)=>Math.abs(x-me.x)<100&&Math.abs(z-me.z)<100;for(const b of blocks)if(close(b.x0,b.z0))mc.fillRect(b.x0,b.z0,b.w,b.w);
+ mc.fillStyle='#287b98';for(const r of CITY_WAYS.water)mc.fillRect(r[0],r[2],r[1]-r[0],r[3]-r[2]);
+ mc.fillStyle='#aaa';for(const t of CITY_WAYS.crossings){const r=CITY_WAYS.rect(t.axis,t.a,t.b,t.v-H,t.v+H);mc.fillRect(r[0],r[2],r[1]-r[0],r[3]-r[2]);}
  mc.fillStyle='#555';mc.fillRect(AIR.i0*S-H,AIR.j0*S-H,(AIR.i1-AIR.i0+1)*S+W,(AIR.j1-AIR.j0+1)*S+W);
  mc.fillStyle='#667';for(const b of buildings)if(close(b.x,b.z))mc.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);
  const mark=(o,t,c,clampIt)=>{let dx=o.x-me.x,dz=o.z-me.z,d=Math.hypot(dx,dz);if(d>62){if(!clampIt)return;dx*=62/d;dz*=62/d}
@@ -584,7 +666,7 @@ function minimap(me){const k=1.7;mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#455
  mc.setTransform(1,0,0,1,120,120);mc.rotate(-angDiff(player.a,yaw));mc.fillStyle='#fff';mc.beginPath();mc.moveTo(0,-10);mc.lineTo(7,8);mc.lineTo(-7,8);mc.fill()}
 
 buildWorld();{const a=[];addBox(a,0,0,0,1,1,1,[1,1,1]);cube=mesh(a)}populate();
-const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks});
+const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks,cityWays:CITY_WAYS});
 let last=performance.now();
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}

@@ -13,7 +13,7 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}#gl,#l
 #hud{position:fixed;right:14px;top:10px;text-align:right;pointer-events:none;line-height:1.5}
 #money{color:#7f7;font-size:22px}#stars{color:#fc3;font-size:22px;letter-spacing:2px}
 #msg{position:fixed;left:25%;right:25%;top:12px;text-align:center;pointer-events:none;font-size:16px}
-#job{position:fixed;left:140px;top:14px;max-width:24vw;pointer-events:none;color:#ff9;font-size:12px}
+#district{position:fixed;left:140px;top:12px;max-width:30vw;pointer-events:none;color:#9fe;font-size:12px}#job{position:fixed;left:140px;top:30px;max-width:24vw;pointer-events:none;color:#ff9;font-size:12px}
 #say{position:fixed;left:25%;right:25%;bottom:12px;text-align:center;background:#000b;border-radius:10px;padding:8px;display:none;pointer-events:none}
 .b{position:fixed;width:64px;height:64px;border-radius:50%;background:#fff3;border:2px solid #fff8;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px}
 .b:active{background:#fff7}
@@ -25,24 +25,38 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}#gl,#l
 #start h1{font-size:40px;color:#fc3;letter-spacing:3px}
 #loadError{display:none;position:fixed;inset:0;z-index:30;background:#090d18;color:#fff;padding:28px;place-items:center;text-align:center;font:16px system-ui}
 #loadError button{padding:12px 22px;border:0;border-radius:10px;background:#f5c542;font-weight:700;margin-top:16px}
+#landmarkNav{position:fixed;left:140px;top:52px;max-width:min(190px,calc(100vw - 150px));color:#9fe;font-size:12px;z-index:3}
+#landmarkSelect{max-width:100%;background:#18343c;color:#bff;border:1px solid #6aa;border-radius:4px;font-size:12px;padding:3px}
+#cameraMode{position:fixed;left:10px;top:180px;width:120px;padding:8px;background:#18343c;color:#bff;border:1px solid #6aa;border-radius:6px;z-index:4;font-weight:700}
+#openMap{position:fixed;left:10px;top:140px;width:120px;padding:9px;background:#18343c;color:#bff;border:1px solid #6aa;border-radius:6px;z-index:4;font-weight:700}
+#reverseDrive{right:196px;bottom:110px;background:#39f6;display:none}
+#worldMapPanel{position:fixed;inset:0;z-index:20;background:#101d28;color:#dff;display:none;flex-direction:column;padding:12px;gap:8px;text-shadow:none}
+#worldMapPanel header,#worldMapPanel footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#worldMapPanel button{padding:9px 13px;background:#244454;color:#dff;border:1px solid #6aa;border-radius:6px;font-weight:700}
+#worldMapPanel header strong{flex:1;font-size:18px}
+#worldMapCanvas{position:relative;width:100%;height:auto;min-height:0;flex:1;border:1px solid #52717c;border-radius:6px;touch-action:none}
+#mapPlaces{background:#244454;color:#dff;border:1px solid #6aa;border-radius:6px;padding:8px}
+#mapHint{font-size:13px;color:#bde}
 </style>
 </head>
 <body>
 <canvas id="three"></canvas><canvas id="gl"></canvas><canvas id="lab" style="pointer-events:none"></canvas><canvas id="map" width="240" height="240"></canvas>
 <div id="hud"><div id="money"></div><div id="hp"></div><div id="gun"></div><div id="stars"></div></div>
-<div id="msg"></div><div id="job"></div><div id="say"></div>
+<div id="msg"></div><div id="district"></div><div id="landmarkNav"><select id="landmarkSelect" aria-label="Navigate to landmark"></select><div id="landmarkDistance"></div></div><div id="job"></div><div id="say"></div>
 <div id="stick"><div id="knob"></div></div>
+<button id="openMap">MAP</button><button id="cameraMode">CAM: CHASE</button><div class="b" id="reverseDrive">REVERSE</div>
+<div id="worldMapPanel" role="dialog" aria-label="City map"><header><strong>City map</strong><select id="mapPlaces" aria-label="Choose landmark"><option value="">Landmarks</option></select><button id="mapZoomIn">+</button><button id="mapZoomOut">−</button><button id="mapCenter">Center</button><button id="mapClose">Close</button></header><canvas id="worldMapCanvas"></canvas><footer><span id="mapHint">Tap a road to set a destination. Drag to pan.</span><button id="clearRoute">Clear route</button><button id="confirmRoute">Navigate</button></footer></div>
 <div class="b" id="fire">FIRE</div><div class="b" id="car">CAR</div><div class="b" id="act">USE /<br>TALK</div><div class="b" id="swap">SWAP<br>GUN</div><div class="b" id="run">RUN /<br>BRAKE</div>
 <div id="start"><h1>BLOCK CITY HEAT</h1>
-<div>Left stick: walk / drive &nbsp;•&nbsp; Drag the screen: turn camera</div>
+<div>Left stick: walk / drive &nbsp;•&nbsp; Drag the right screen: look around and up/down</div>
 <div>CAR: steal or exit &nbsp;•&nbsp; USE: talk, shop, take jobs, rob banks</div>
-<div style="font-size:12px;opacity:.7">Keyboard: WASD, Space fire, F car, E use, Q swap, Shift run/brake, arrows camera</div>
+<div style="font-size:12px;opacity:.7">Keyboard: V camera, ↑/↓ look, WASD (S reverses), Space fire, F car, E use, Q swap, Shift run/brake, arrows camera</div>
 <div class="b" id="go" style="position:static;width:110px;height:110px;font-size:20px;background:#3a6">PLAY</div></div>
 <div id="loadError"><div><h2>Block City Heat couldn't start</h2><p id="loadErrorText">The game file couldn't be loaded. Connect to the internet and try again.</p><button onclick="location.reload()">TRY AGAIN</button></div></div>
 <script>
 (function(){
- const local='./game.js?rev=18';
- const remote='https://muttyklein11.github.io/blockcity/game.js?rev=18';
+ const local='./game.js?rev=20';
+ const remote='https://muttyklein11.github.io/blockcity/game.js?rev=20';
  let settled=false, active=null, timer=0;
  function showError(message){
   const panel=document.getElementById('loadError');
@@ -57,7 +71,7 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}#gl,#l
   active=script;
   script.src=src;
   script.onload=()=>{if(settled)return;settled=true;clearTimeout(timer);window.BUILTIN=!!isLocal;};
-  script.onerror=(event)=>{if(settled)return;const detail='Failed to load '+src+(event&&event.message?': '+event.message:' (module script or one of its imports failed).');if(isLocal){localFailure=detail;load(remote,false)}else showError('REV18 startup diagnostics: '+detail+(localFailure?' Local APK failure: '+localFailure:''));};
+  script.onerror=(event)=>{if(settled)return;const detail='Failed to load '+src+(event&&event.message?': '+event.message:' (module script or one of its imports failed).');if(isLocal){localFailure=detail;load(remote,false)}else showError('REV20 startup diagnostics: '+detail+(localFailure?' Local APK failure: '+localFailure:''));};
   document.body.appendChild(script);
  }
  load(local,true);

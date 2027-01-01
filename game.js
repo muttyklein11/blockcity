@@ -5,6 +5,68 @@ const R=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.random()*a.length|0], clamp
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const N=28,S=54,W=14,H=W/2,SIZE=N*S;
+// Shared, stylized waterways and road crossings. Coordinates follow the game grid.
+const CITY_WAYS=(()=>{
+ const channels=[
+  {axis:'x',a:19*S+H,b:20*S-H,lo:-H,hi:SIZE+H,name:'East River',
+   links:[{v:10*S,name:'Ed Koch Queensboro Bridge',style:'truss'},{v:14*S,name:'Queens Midtown Tunnel',style:'tunnel'},
+    {v:17*S,name:'Williamsburg Bridge',style:'truss'},{v:21*S,name:'Hugh L. Carey Tunnel',style:'tunnel'},
+    {v:24*S,name:'Brooklyn Bridge',style:'stone'},{v:26*S,name:'Manhattan Bridge',style:'suspension'}]},
+  {axis:'z',a:22*S+H,b:23*S-H,lo:-H,hi:7*S-H,name:'New York Harbor',
+   links:[{v:2*S,name:'Verrazzano-Narrows Bridge',style:'suspension'},{v:5*S,name:'Harbor Bridge',style:'truss'}]},
+  {axis:'z',a:7*S+H,b:8*S-H,lo:-H,hi:10*S-H,name:'Harlem River',
+   links:[{v:2*S,name:'Broadway Bridge',style:'truss'},{v:5*S,name:'Macombs Dam Bridge',style:'truss'},{v:8*S,name:'145th Street Bridge',style:'suspension'}]}
+ ];
+ const rect=(axis,u0,u1,v0,v1)=>axis==='x'?[u0,u1,v0,v1]:[v0,v1,u0,u1];
+ const cuts=[],water=[],crossings=[];
+ for(const c of channels){
+  const r=rect(c.axis,c.a,c.b,c.lo,c.hi);water.push(r);cuts.push(r);
+  for(const l of c.links){
+   const t={...l,axis:c.axis,a:c.a,b:c.b};crossings.push(t);
+   if(l.style==='tunnel')cuts.push(rect(c.axis,c.a-38,c.b+38,l.v-H,l.v+H));
+  }
+ }
+ const contains=(r,x,z)=>x>=r[0]&&x<=r[1]&&z>=r[2]&&z<=r[3];
+ const tunnelAt=(x,z)=>crossings.find(t=>t.style==='tunnel'&&Math.abs((t.axis==='x'?z:x)-t.v)<=H&&(t.axis==='x'?x:z)>=t.a-38&&(t.axis==='x'?x:z)<=t.b+38);
+ function elevation(x,z){
+  const t=tunnelAt(x,z);if(!t)return 0;
+  const u=t.axis==='x'?x:z;
+  return -6*Math.max(0,Math.min(1,(u-(t.a-38))/38,((t.b+38)-u)/38));
+ }
+ function roadOpen(i,j,di,dj){
+  for(const t of crossings){
+   if(t.style!=='tunnel')continue;
+   const u=t.axis==='x'?i*S:j*S,v=t.axis==='x'?j*S:i*S;
+   const du=t.axis==='x'?di: dj,dv=t.axis==='x'?dj:di;
+   if(dv!==0&&du===0&&u>=t.a-38&&u<=t.b+38&&(v===t.v||v+dv*S===t.v))return false;
+  }
+  const x=(i+di*.5)*S,z=(j+dj*.5)*S;
+  if(!water.some(r=>contains(r,x,z)))return true;
+  return crossings.some(t=>{
+   const u=t.axis==='x'?x:z,v=t.axis==='x'?z:x;
+   return u>=t.a-1&&u<=t.b+1&&Math.abs(v-t.v)<H;
+  });
+ }
+ return {channels,cuts,water,crossings,rect,contains,tunnelAt,elevation,roadOpen};
+})();
+const LIBERTY={x:3.5*S,z:(22*S+23*S)/2};
+const LANDMARKS=[
+ {name:'Statue of Liberty',...LIBERTY},
+ {name:'LaGuardia Airport',x:LGA.x,z:(AIR.j1+.5)*S},
+ ...CITY_WAYS.crossings.map(t=>({name:t.name,x:t.axis==='x'?(t.a+t.b)/2:t.v,z:t.axis==='x'?t.v:(t.a+t.b)/2})),
+ ...CITY_WAYS.channels.map(c=>({name:c.name+' waterfront',x:c.axis==='x'?c.a-10:(c.lo+c.hi)/2,z:c.axis==='x'?(c.lo+c.hi)/2:c.a-10}))
+];
+let selectedLandmark=0;
+const landmarkSelect=$('landmarkSelect');
+for(const l of LANDMARKS){const option=document.createElement('option');option.textContent=l.name;landmarkSelect.appendChild(option)}
+landmarkSelect.addEventListener('change',()=>{selectedLandmark=landmarkSelect.selectedIndex});
+function updateLandmarkNav(p){
+ const l=route?route.points[route.index]:LANDMARKS[selectedLandmark],dx=l.x-p.x,dz=l.z-p.z,d=Math.hypot(dx,dz);
+ const dirs=['N','NE','E','SE','S','SW','W','NW'];
+ const bearing=dirs[(Math.round(Math.atan2(dx,-dz)/(Math.PI/4))+8)%8];
+ const label=(route?'Route • ':'')+(d<10?'Here':bearing+' • '+Math.round(d)+' m');
+ const el=$('landmarkDistance');if(el.textContent!==label)el.textContent=label;
+}
 
 /* ---------- Three.js renderer integration ---------- */
 const cv=$('three'),lab=$('lab'),lx=lab.getContext('2d');
@@ -33,12 +95,57 @@ function wallDist(x,z,dx,dz,max){for(let t=.5;t<max;t+=.5){const px=x+dx*t,pz=z+
 const los=(a,b)=>{const d=dist(a,b);return d<1||wallDist(a.x,a.z,(b.x-a.x)/d,(b.z-a.z)/d,d)>=d};
 
 const buildings=[],blocks=[],clerks=[];
+function districtAt(i,j){
+ if(i<10&&j<7)return 'Bronx';
+ if(i<7&&j>=23)return 'Staten Island';
+ if(i<7&&j>=8&&j<22)return 'Brooklyn • Bay Ridge';
+ if(i>=23&&j<20)return 'Queens';
+ if(i>=20&&j>=8)return 'Brooklyn';
+ if(i>=12&&i<=16&&j>=8&&j<=19)return 'Central Park';
+ if(i>=10&&i<=18&&j>=10&&j<=21)return 'Midtown Manhattan';
+ if(i>=7&&i<=12&&j>=20&&j<=26)return 'Financial District';
+ if(i>=18&&i<=25&&j>=20&&j<=26)return 'Brooklyn Heights';
+ if(i>=18&&i<=26&&j>=8&&j<=16)return 'Williamsburg';
+ if(i>=18&&i<=26&&j>=16&&j<=20)return 'DUMBO Waterfront';
+ if(i>=5&&i<=11&&j>=6&&j<=15)return 'Upper Manhattan';
+ return 'Outer Boroughs';
+}
+const NYC_LANDMARKS={
+ '17,18,0':'Empire State Building',
+ '17,20,1':'Chrysler Building',
+ '9,24,0':'One World Trade Center'
+};
 const TYPES={gun:['AMMO SHACK',[.75,.25,.2]],food:['BURGER BARN',[.95,.65,.15]],hosp:['HOSPITAL',[.92,.92,.95]],bank:['CITY BANK',[.75,.72,.6]],
  job:['JOB OFFICE',[.25,.65,.55]],cop:['POLICE',[.2,.3,.7]],home:['APARTMENTS',null],club:['CLUB NEON',[.55,.2,.65]]};
 const WALLS=[[.72,.42,.32],[.6,.62,.66],[.8,.7,.52],[.45,.55,.7],[.68,.52,.62],[.5,.62,.48]];
 let base,chunks=[];
 const AIR={i0:10,i1:14,j0:1,j1:2},PAD={i:2,j:3};
+const LGA={x:(AIR.i0+2.6)*S,z:AIR.j0*S+26,w:100,d:20,h:9,
+ x0:AIR.i0*S-H,x1:(AIR.i1+1)*S+H,z0:AIR.j0*S-H,z1:(AIR.j1+1)*S+H};
 const isAir=(i,j)=>i>=AIR.i0&&i<=AIR.i1&&j>=AIR.j0&&j<=AIR.j1;
+// Midtown pilot: NYC Open Data Building Footprints, tax block 100839.
+// Projected, cropped and scaled to fit one existing game block. Heights are scaled too.
+const MIDTOWN_FOOTPRINTS=[{"h":40.83,"ring":[[-0.67,5.66],[7.8,5.64],[7.81,7.35],[7.83,10.87],[7.84,12.58],[7.87,17.14],[-0.6,17.17],[-0.87,17.17],[-1.45,17.17],[-2.73,17.17],[-5.29,17.18],[-5.32,11.42],[-4.05,11.42],[-4.07,9.4],[-4.08,7.59],[-4.09,5.67]]},{"h":33.97,"ring":[[14.18,18],[7.94,17.85],[7.77,2.1],[14.24,2.16]]},{"h":45.36,"ring":[[-5.47,-13.91],[7.79,-14.17],[7.84,-2.51],[-5.44,-2.13]]},{"h":12.12,"ring":[[-5.48,-17.99],[-5.44,-0.95],[-5.44,1.23],[-6.16,1.68],[-9.13,1.67],[-9.89,1.08],[-9.94,-18],[-7.84,-17.99]]},{"h":14.72,"ring":[[-9.94,-18],[-9.89,1.08],[-10.61,1.62],[-13.16,1.62],[-14.19,0.94],[-14.2,-0.26],[-14.24,-18]]}];
+// Additional scaled samples from NYC Open Data building footprints.
+// Source: https://data.cityofnewyork.us/City-Government/Building-Footprints/5zhs-2jue
+const BOROUGH_FOOTPRINTS={"brooklyn":[{"h":6.62,"ring":[[12.83,2.64],[12.78,3.11],[12.3,7.13],[11.82,11.12],[11.69,12.16],[8.46,11.76],[8.63,10.31],[9.11,6.28],[9.59,2.29],[9.6,2.24]]},{"h":6.24,"ring":[[-0.4,1.01],[-0.72,3.62],[-1.21,7.77],[-1.54,10.53],[-4.86,10.12],[-4.48,6.93],[-3.97,2.71],[-3.72,0.6]]},{"h":6.09,"ring":[[-13.71,-0.63],[-13.77,-0.1],[-14.3,4.32],[-14.83,8.73],[-14.85,8.89],[-18,8.51],[-17.92,7.83],[-17.39,3.46],[-16.86,-0.98],[-16.86,-1.01]]},{"h":4.38,"ring":[[14.46,-8.32],[17.67,-7.92],[17.05,-2.83],[13.84,-3.24]]},{"h":6.28,"ring":[[-10.07,-2.21],[-10.44,0.86],[-10.96,5.22],[-11.45,9.31],[-14.48,8.94],[-14.85,8.89],[-14.83,8.73],[-14.3,4.32],[-13.77,-0.1],[-13.71,-0.63],[-13.42,-3.07],[-10.02,-2.65]]},{"h":6.27,"ring":[[6.07,1.81],[5.64,5.36],[5.15,9.42],[4.92,11.33],[1.85,10.95],[2.13,8.64],[2.62,4.54],[3,1.43]]},{"h":6.68,"ring":[[11.69,12.16],[11.82,11.12],[12.3,7.13],[12.78,3.11],[12.83,2.64],[13.08,2.67],[13.29,0.9],[16.53,1.25],[15.96,5.32],[15.16,11.97],[15.09,12.58]]},{"h":6.08,"ring":[[-3.72,0.6],[-3.97,2.71],[-4.48,6.93],[-4.86,10.12],[-8.22,9.71],[-7.78,6.07],[-7.27,1.77],[-7.08,0.19]]},{"h":6.4,"ring":[[9.6,2.24],[9.59,2.29],[9.11,6.28],[8.63,10.31],[8.46,11.76],[4.92,11.33],[5.15,9.42],[5.64,5.36],[6.07,1.81],[9.27,2.2]]},{"h":6.26,"ring":[[3,1.43],[2.62,4.54],[2.13,8.64],[1.85,10.95],[-1.54,10.53],[-1.21,7.77],[-0.72,3.62],[-0.4,1.01]]},{"h":6.1,"ring":[[-7.08,0.19],[-7.27,1.77],[-7.78,6.07],[-8.22,9.71],[-11.45,9.31],[-10.96,5.22],[-10.44,0.86],[-10.07,-2.21],[-6.84,-1.81]]},{"h":3.67,"ring":[[18,-11.74],[17.52,-7.97],[11.08,-8.81],[11.56,-12.58]]}],"queens":[{"h":5.31,"ring":[[-12.54,-7.96],[-12.55,-2.86],[-18,-2.82],[-17.99,-15.82],[-12.49,-15.77],[-12.49,-15.77],[-12.52,-11.08],[-12.53,-8.21]]},{"h":7.36,"ring":[[-8.01,-10.6],[-8.04,-4.35],[-10.39,-4.37],[-10.37,-7.95],[-12.54,-7.96],[-12.53,-8.21],[-12.52,-11.08],[-12.49,-15.77],[-7.98,-15.73]]},{"h":7.34,"ring":[[-3.41,-15.7],[-3.44,-9.87],[-3.47,-4.87],[-3.48,-3.07],[-8.05,-3.1],[-8.04,-4.35],[-8.01,-10.6],[-7.98,-15.73]]},{"h":7.32,"ring":[[1.34,-5.36],[1.36,-9.25],[1.4,-15.66],[5.69,-15.63],[5.66,-9.47],[5.64,-5.32]]},{"h":7.11,"ring":[[1.4,-15.66],[1.36,-9.25],[1.34,-5.36],[1.34,-4.84],[-3.47,-4.87],[-3.44,-9.87],[-3.41,-15.7]]},{"h":6.64,"ring":[[17.91,1.92],[18,7.69],[11.94,7.78],[11.85,2]]},{"h":6.88,"ring":[[11.85,2],[11.94,7.78],[5.9,7.86],[5.78,0.42],[11.82,0.34]]},{"h":5.78,"ring":[[-6.25,14.9],[-6.25,13.82],[-6.28,9.5],[-6.29,8.75],[-1.23,8.72],[-1.2,13.82],[-1.19,14.88]]},{"h":5.75,"ring":[[-6.28,9.5],[-6.25,13.82],[-6.25,14.9],[-12.02,14.93],[-12.18,14.93],[-12.22,9.53]]},{"h":7.6,"ring":[[-12.22,9.53],[-12.18,14.93],[-12.18,14.99],[-12.18,16],[-15.19,16.01],[-17.61,16.02],[-17.65,9.32],[-12.22,9.29]]},{"h":9.19,"ring":[[17.62,-16.02],[17.79,-5.57],[17.82,-3.86],[11.77,-3.78],[11.69,-8.51],[11.57,-15.94]]}],"bronx":[{"h":14.56,"ring":[[-6.51,8.83],[-6.58,10.34],[-3.68,10.5],[2.66,10.84],[2.33,17.16],[-6.65,16.68],[-6.9,16.67],[-6.97,18],[-13.47,17.65],[-13,8.48]]},{"h":14.03,"ring":[[-6.08,-0.32],[-6.16,1.22],[-5.99,1.23],[2.85,1.7],[3.12,1.72],[2.8,8],[-1.77,7.75],[-6.44,7.5],[-6.51,8.83],[-13,8.48],[-12.89,6.38],[-12.53,-0.67]]},{"h":2.64,"ring":[[13.47,-13.1],[13.02,-5.48],[8.73,-5.75],[9.17,-13.36]]},{"h":14.17,"ring":[[-6.07,-9.59],[-10.01,-9.8],[-12.06,-9.91],[-11.65,-18],[-11.33,-17.98],[0.84,-17.33],[5.38,-17.08],[5.04,-10.39],[-0.76,-10.71],[-4.38,-10.9],[-5.4,-11.58],[-6.22,-10.89]]},{"h":13.64,"ring":[[-6.07,-9.59],[-5.42,-9.55],[-5.5,-7.97],[-1.71,-7.77],[3.59,-7.48],[3.28,-1.32],[-3.8,-1.7],[-6,-1.82],[-6.08,-0.32],[-12.53,-0.67],[-12.45,-2.31],[-12.06,-9.91],[-10.01,-9.8]]}],"staten":[{"h":2,"ring":[[13.78,-4.3],[12.58,-0.43],[10.26,-1.16],[11.46,-5.03]]},{"h":2.85,"ring":[[0.31,3.16],[-0.94,7.27],[-4.7,6.1],[-3.45,2]]},{"h":6.62,"ring":[[5.13,7.52],[4.19,11.17],[3.42,10.97],[3.18,11.93],[-0.95,10.85],[1.04,3.15],[3.37,3.76],[3.1,4.79],[4.73,5.21],[5.66,5.46]]},{"h":6.39,"ring":[[13.83,8.1],[11.25,15.19],[7.03,13.64],[7.45,12.5],[7.01,12.34],[8.86,7.27],[9.29,7.44],[10.28,4.73],[12.59,5.58],[11.92,7.4]]},{"h":4.51,"ring":[[-5.68,2.22],[-7.51,8.77],[-8.29,8.55],[-8.53,9.42],[-12.23,8.37],[-12.01,7.58],[-12.53,7.43],[-11.96,5.4],[-12.38,5.28],[-12.96,5.12],[-12.42,3.2],[-12.34,2.88],[-12.48,2.84],[-13.84,2.45],[-13.38,0.8],[-13.05,-0.37],[-7.51,1.2],[-7.64,1.66]]},{"h":4.26,"ring":[[-7.24,-4.55],[-8.6,-0.15],[-18,-3.08],[-16.65,-7.48]]},{"h":6.11,"ring":[[-11.91,-12.36],[-4.24,-10.28],[-5.06,-7.22],[-13.06,-9.39],[-12.24,-12.45]]},{"h":6.46,"ring":[[-3.57,-13.14],[-3.19,-13.03],[-3.94,-10.2],[-4.24,-10.28],[-11.91,-12.36],[-11.15,-15.19]]},{"h":2.44,"ring":[[2.1,-4.04],[1.38,-1.25],[-2.81,-2.34],[-2.1,-5.13]]},{"h":2.25,"ring":[[10.76,-5.31],[9.49,-1.35],[7.16,-2.11],[8.43,-6.06]]},{"h":1.78,"ring":[[18,-10.98],[17.29,-9.09],[13.04,-10.7],[14.54,-14.7],[17.46,-13.59],[16.67,-11.48]]}]};
+const FOOTPRINT_BLOCKS={
+ '14,21':{name:'Midtown Manhattan',data:MIDTOWN_FOOTPRINTS},
+ '22,23':{name:'Brooklyn',data:BOROUGH_FOOTPRINTS.brooklyn},
+ '24,15':{name:'Queens',data:BOROUGH_FOOTPRINTS.queens},
+ '4,6':{name:'Bronx',data:BOROUGH_FOOTPRINTS.bronx},
+ '4,25':{name:'Staten Island',data:BOROUGH_FOOTPRINTS.staten}
+};
+function addFootprintPilot(cx,cz,pilot){
+ for(const p of pilot.data){
+  const ring=p.ring.map(([x,z])=>[cx+x,cz+z]),xs=ring.map(v=>v[0]),zs=ring.map(v=>v[1]);
+  const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+  const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0;
+  addCol(x,z,w,d);
+  buildings.push({x,z,w,d,h:p.h,face:1,type:'home',district:pilot.name,
+   name:pilot.name+' building',landmark:null,footprint:ring,doorz:z1});
+ }
+}
 function buildWorld(){
  const bg=[],parts=new Map(),part=(x,z)=>{const k=Math.floor(x/108)+','+Math.floor(z/108);if(!parts.has(k))parts.set(k,{x:(Math.floor(x/108)+.5)*108,z:(Math.floor(z/108)+.5)*108,v:[]});return parts.get(k).v};
  const gray=[.22,.22,.25],walk=[.62,.62,.6],yellow=[.95,.8,.2],white=[.9,.9,.9];
@@ -51,31 +158,64 @@ function buildWorld(){
  const special={'2,2':['gun','food','job','bank'],'3,2':['hosp','cop','food','home'],'0,0':['home','food','gun','home'],'5,5':['bank','club','gun','home'],'1,4':['job','food','hosp','club'],'4,1':['gun','job','cop','food'],
   '7,2':['hosp','food','gun','bank'],'2,7':['cop','job','club','food'],'7,7':['bank','gun','hosp','food'],'4,5':['food','home','job','home'],'8,0':['club','gun','home','food']};
  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
-  const x0=i*S+H,z0=j*S+H,w=S-W,cx=x0+w/2,cz=z0+w/2;if(isAir(i,j))continue;
+  const x0=i*S+H,z0=j*S+H,w=S-W,cx=x0+w/2,cz=z0+w/2;if(isAir(i,j)||CITY_WAYS.water.some(r=>CITY_WAYS.contains(r,cx,cz)))continue;
   const g=part(cx,cz),low=g;blocks.push({x0,z0,w});
   addBox(g,cx,.02,cz,w,.1,w,walk);
   const pad=i===PAD.i&&j===PAD.j;
   if(pad){addBox(g,cx,.09,cz,26,.04,26,[.3,.3,.33]);addBox(g,cx,.12,cz,2,.02,14,white);addBox(g,cx-5,.12,cz,2,.02,14,white);addBox(g,cx+5,.12,cz,2,.02,14,white);addBox(g,cx,.13,cz,10,.02,2,white);continue}
   if(!special[i+','+j]&&(i+2*j)%6===1)special[i+','+j]=[['gun','food','home','home'],['hosp','home','cop','food'],['club','bank','food','home'],['job','home','gun','home']][i%4];
-  const park=!special[i+','+j]&&(i*7+j*3)%9===4;
+  const district=districtAt(i,j);
+  const centralPark=district==='Central Park';
+  const landmarkBlock=Object.keys(NYC_LANDMARKS).some(k=>k.startsWith(i+','+j+','));
+  const pilot=FOOTPRINT_BLOCKS[i+','+j];
+  const park=!pilot&&(centralPark||(!special[i+','+j]&&!landmarkBlock&&(i*7+j*3)%9===4));
   if(park){addBox(g,cx,.09,cz,w-6,.04,w-6,[.3,.62,.3]);addBox(g,cx,.13,cz,w-6,.02,3,[.75,.68,.5]);
-   for(let k=0;k<14;k++){const tx=x0+R(5,w-5),tz=z0+R(5,w-5);if(Math.abs(tz-cz)<3)continue;
+   for(let k=0;k<(centralPark?6:14);k++){const tx=x0+R(5,w-5),tz=z0+R(5,w-5);if(Math.abs(tz-cz)<3)continue;
     addBox(low,tx,1.2,tz,.6,2.4,.6,[.4,.26,.15]);addBox(low,tx,2.8,tz,3.2,2.1,3.2,[.16,R(.34,.48),.18]);addBox(low,tx,4.2,tz,2.6,2,2.6,[.18,R(.4,.55),.22]);addBox(low,tx,5.5,tz,1.7,1.5,1.7,[.22,.55,.25]);addBox(low,tx,6.35,tz,.8,.9,.8,[.25,.58,.27]);addCol(tx,tz,.7,.7)}
    continue}
+  if(pilot){addFootprintPilot(cx,cz,pilot);continue}
   for(let q=0;q<4;q++){
    const bx=x0+(q%2?29.5:10.5),bz=z0+(q>1?29.5:10.5),type=(special[i+','+j]||[])[q]||'home';
-   building(g,low,bx,bz,R(13,14.6),R(12,14),q>1?1:-1,type)}
+   const landmark=NYC_LANDMARKS[i+','+j+','+q]||null;
+   building(g,low,bx,bz,R(13,14.6),R(12,14),q>1?1:-1,type,district,landmark)}
   for(const [lxp,lzp] of [[1,1],[w-1,1],[1,w-1],[w-1,w-1]]){const px=x0+lxp,pz=z0+lzp;
    addBox(low,px,2.5,pz,.25,5,.25,[.2,.2,.22]);addBox(low,px,5.1,pz,.8,.35,.8,[1,.95,.6]);addCol(px,pz,.3,.3)}
  }
- { /* airport: one long apron and runway */
+ // Water barriers leave each bridge and tunnel approach open.
+ for(const c of CITY_WAYS.channels){
+  let edge=c.lo;
+  const block=(v0,v1)=>{
+   if(v1<=v0)return;
+   const r=CITY_WAYS.rect(c.axis,c.a,c.b,v0,v1);
+   addCol((r[0]+r[1])/2,(r[2]+r[3])/2,r[1]-r[0],r[3]-r[2]);
+  };
+  for(const l of [...c.links].sort((a,b)=>a.v-b.v)){
+   block(edge,l.v-H);edge=l.v+H;
+   const start=l.style==='tunnel'?c.a-38:c.a,end=l.style==='tunnel'?c.b+38:c.b;
+   for(const side of [-1,1]){
+    const r=CITY_WAYS.rect(c.axis,start,end,l.v+side*H-.18,l.v+side*H+.18);
+    addCol((r[0]+r[1])/2,(r[2]+r[3])/2,r[1]-r[0],r[3]-r[2]);
+   }
+  }
+  block(edge,c.hi);
+ }
+ { /* LGA terminal and apron */
+  addCol(LGA.x,LGA.z,LGA.w,LGA.d);
   const x0=AIR.i0*S-H,x1=(AIR.i1+1)*S+H,z0=AIR.j0*S-H,z1=(AIR.j1+1)*S+H,cx=(x0+x1)/2,rz=(AIR.j1+.5)*S;
   addBox(bg,cx,.03,(z0+z1)/2,x1-x0,.04,z1-z0,[.4,.4,.42]);addBox(bg,cx,.06,rz,x1-x0-6,.04,22,[.17,.17,.19]);
   for(let x=x0+8;x<x1-12;x+=12)addBox(bg,x,.09,rz,6,.02,.7,white);}
  base=mesh(bg);chunks=[...parts.values()].map(c=>({x:c.x,z:c.z,mesh:mesh(c.v)}));
 }
-function building(g,low,x,z,w,d,face,type){
- const col=TYPES[type][1]||pick(WALLS),T=.5,HH=3.2,door=3.4,h=type==='home'?R(7,22):type==='bank'?11:7.5;
+function building(g,low,x,z,w,d,face,type,district='Outer Boroughs',landmark=null){
+ const col=TYPES[type][1]||pick(WALLS),T=.5,HH=3.2,door=3.4;
+ let h=type==='home'?R(7,22):type==='bank'?11:7.5;
+ if(district==='Midtown Manhattan')h=R(24,48);
+ else if(district==='Financial District')h=R(22,52);
+ else if(district==='Upper Manhattan')h=R(13,27);
+ else if(district==='Brooklyn Heights')h=R(8,13);
+ else if(district==='Williamsburg')h=R(12,25);
+ else if(district==='DUMBO Waterfront')h=R(8,17);
+ if(landmark)h=landmark==='One World Trade Center'?62:landmark==='Empire State Building'?58:55;
  const front=z+face*(d/2-T/2),back=z-face*(d/2-T/2),side=(w-door)/2;
  const wall=(px,pz,sx,sz,c)=>{addBox(low,px,HH/2,pz,sx,HH,sz,c);addCol(px,pz,sx,sz)};
  addBox(g,x,.1,z,w,.08,d,type==='hosp'?[.75,.85,.85]:type==='club'?[.18,.12,.25]:[.55,.42,.3]);
@@ -98,7 +238,7 @@ function building(g,low,x,z,w,d,face,type){
  addBox(up,x,HH+(h-HH)/2,z,w,h-HH,d,col);addBox(up,x,h+.2,z,w+.4,.4,d+.4,dark);
  for(let y=5;y<h-1;y+=3){for(let k=-w/2+2;k<w/2-1;k+=3){const c=Math.random()<.3?[1,.92,.55]:[.25,.38,.55];addBox(up,x+k,y,z+d/2,1.4,1.6,.08,c);addBox(up,x+k,y,z-d/2,1.4,1.6,.08,c)}}
  addBox(up,x,HH+.35,z+face*(d/2+.5),door+2,.3,1.2,dark);
- buildings.push({x,z,w,d,h,face,type,name:TYPES[type][0],mesh:mesh(up),doorz:z+face*d/2});
+ buildings.push({x,z,w,d,h,face,type,district,landmark,name:landmark||TYPES[type][0],mesh:mesh(up),doorz:z+face*d/2});
 }
 function white(){return[.93,.93,.96]}
 const inside=o=>buildings.find(b=>Math.abs(o.x-b.x)<b.w/2&&Math.abs(o.z-b.z)<b.d/2);
@@ -129,7 +269,7 @@ function laneCar(kind,i,j,d){const r=rightOf(d),t=R(12,S-12),x=i*S+d[0]*t+r[0]*3
  const c=makeCar(x,z,Math.atan2(d[0],d[1]),kind);c.driver='ai';c.dir=d;c.node=[i+d[0],j+d[1]];c.wp=[entry(c.node,d)];return c}
 const entry=(n,d)=>{const r=rightOf(d);return[n[0]*S-d[0]*H+r[0]*3.5,n[1]*S-d[1]*H+r[1]*3.5]};
 function spawnTraffic(){for(let k=0;k<80;k++){const d=pick(DIRS),i=clamp(Math.round(player.x/S+R(-3,3)),0,N),j=clamp(Math.round(player.z/S+R(-3,3)),0,N);
- if(i+d[0]<0||i+d[0]>N||j+d[1]<0||j+d[1]>N)continue;const q=Math.random(),c=laneCar(q<.12?'taxi':q<.3?'bike':'civ',i,j,d);
+ if(i+d[0]<0||i+d[0]>N||j+d[1]<0||j+d[1]>N||!CITY_WAYS.roadOpen(i,j,d[0],d[1]))continue;const q=Math.random(),c=laneCar(q<.12?'taxi':q<.3?'bike':'civ',i,j,d);
  if(dist(c,player)<25||cars.some(o=>dist(o,c)<9))continue;return c}return null}
 function populate(){
  for(let i=0;i<120;i++)peds.push(sidewalkPed());
@@ -138,7 +278,10 @@ function populate(){
  cars.push(makeCar(player.x+4,player.z,0,'civ'));cars.push(makeCar(player.x,player.z+7,0,'bike'));
  for(let i=0;i<30;i++){const b=pick(i<8?nearBlocks(140):blocks);cars.push(makeCar(b.x0+b.w*R(.2,.8),b.z0+b.w+2.2,Math.PI/2,'bike'))}
  cars.push(makeCar(PAD.i*S+H+20,PAD.j*S+H+20,0,'heli'));
- {const rz=(AIR.j1+.5)*S;for(let k=0;k<3;k++)cars.push(makeCar(AIR.i0*S+14+k*16,rz,Math.PI/2,'plane'));for(let k=0;k<3;k++)cars.push(makeCar(AIR.i0*S+30+k*30,AIR.j0*S+20,0,k?'heli':'plane'))}
+ {const runwayZ=(AIR.j1+.5)*S;
+  for(let k=0;k<3;k++)cars.push(makeCar(AIR.i0*S+20+k*70,runwayZ,Math.PI/2,'plane'));
+  for(let k=0;k<2;k++)cars.push(makeCar(AIR.i0*S+25+k*28,AIR.j0*S+26,0,'heli'))
+ }
  {const p=makePed(sal.x,sal.z,'clerk');p.type='story';p.name='Sal';p.a=-Math.PI/2;p.shirt=[.95,.95,.95];peds.push(p)}
  for(const k of clerks){const p=makePed(k.x,k.z,'clerk');p.a=k.face>0?0:Math.PI;p.type=k.type;p.home=k;if(k.type==='cop')p.shirt=[.12,.18,.45];if(k.type==='hosp')p.shirt=white();peds.push(p)}
 }
@@ -201,14 +344,27 @@ function updateRockets(dt){rockets=rockets.filter(r=>{for(let i=0;i<4;i++){const
   r.x=nx;r.z=nz}return true})}
 const flies=c=>c&&(c.kind==='heli'||c.kind==='plane');
 const altitude=()=>player.car?player.car.y||0:0;
-const roofAt=(x,z)=>{const b=inside({x,z});return b?b.h+.4:0};
+const roofAt=(x,z)=>{
+ if(Math.abs(x-LGA.x)<=LGA.w/2&&Math.abs(z-LGA.z)<=LGA.d/2)return LGA.h;
+ const b=inside({x,z});return b?b.h+.4:0
+};
 function updateAir(c,dt){
  c.y=c.y||0;const mine=c.driver==='player',plane=c.kind==='plane',floor=roofAt(c.x,c.z),airborne=c.y>floor+.3;
  const gas=mine?input.y:0,turn=mine?input.x:0,climb=mine?(input.up?1:0)-(input.down?1:0):0;
  if(plane){
-  if(mine&&input.run)c.v-=16*dt;else if(Math.abs(gas)>.15)c.v+=(gas>0?13:16)*gas*dt;else if(!airborne)c.v*=1-.5*dt;
-  c.v=clamp(c.v,0,60);c.a-=turn*(airborne?1.1:1.4)*dt*clamp(c.v/10,0,1);
-  if(c.v>24&&mine)c.y+=climb*14*dt;else if(airborne)c.y-=(c.v<22?(22-c.v)*.6+1:climb<0?12:0)*dt}
+  // Jumbo jets accelerate on the runway and need airspeed to climb.
+  if(mine&&input.run)c.v-=20*dt;
+  else if(Math.abs(gas)>.1)c.v+=(gas>0?10:14)*gas*dt;
+  else c.v*=Math.exp(-(airborne?.025:.16)*dt);
+  c.v=clamp(c.v,0,65);
+  c.a-=turn*(airborne?.72:1.15)*dt*clamp(c.v/12,0,1);
+  if(airborne){
+   const sink=c.v<26?(26-c.v)*.65+1.5:0;
+   c.y+=(mine?climb*11*clamp((c.v-18)/12,0,1):0)*dt-sink*dt;
+  }else if(mine&&c.v>=28&&climb>0)c.y+=11*dt;
+  if(c.y<=floor+.3&&climb<=0)c.y=floor;
+  c.pitch=(c.pitch||0)+((airborne?climb*.16:0)-(c.pitch||0))*Math.min(1,dt*3);
+ }
  else{
   const want=mine?gas*30:0;c.v+=clamp(want-c.v,-18*dt,14*dt);if(mine&&input.run)c.v*=1-2*dt;
   c.a-=turn*1.9*dt;c.y+=(mine?climb*13:-6)*dt}
@@ -233,12 +389,13 @@ function drawAir(c){const y=c.y||0,b=(ox,oy,oz,sx,sy,sz,col)=>box(c.x,y,c.z,c.a,
 function toggleCar(){if(player.hp<=0)return;
  if(player.car){const c=player.car;if(flies(c)&&(c.y||0)>.8){msg(inside(c)?'Land on a street or park to get out':'Land before getting out');return}
   if(Math.abs(c.v)>9){msg('Slow down to get out');return}
-  c.driver=null;c.v*=.3;player.car=null;const side=flies(c)?3.4:2.4;player.x=c.x+Math.cos(c.a)*side;player.z=c.z-Math.sin(c.a)*side;collide(player,.5);return}
- let best=null,bd=4.2;for(const c of cars){const d=dist(player,c)-(flies(c)?2:0);if((c.y||0)>1)continue;if(!c.dead&&d<bd){bd=d;best=c}}
+  c.driver=null;c.v*=.3;player.car=null;
+  if(cameraMode===4){cameraMode=0;cameraPitch=0;$('cameraMode').textContent='CAM: CHASE'}const side=flies(c)?3.4:2.4;player.x=c.x+Math.cos(c.a)*side;player.z=c.z-Math.sin(c.a)*side;collide(player,.5);return}
+ let best=null,bd=4.2;for(const c of cars){const d=dist(player,c)-(c.kind==='plane'?6:flies(c)?2:0);if((c.y||0)>1)continue;if(!c.dead&&d<bd){bd=d;best=c}}
  if(!best){msg('No car nearby');return}
  if(best.driver==='ai'){const p=makePed(best.x-Math.cos(best.a)*2.4,best.z+Math.sin(best.a)*2.4,best.kind==='cop'?'cop':'civ');
   p.state=best.kind==='cop'?'fight':'flee';collide(p,.5);peds.push(p);crime(best.kind==='cop'?2:.6);scare(best.x,best.z)}
- best.driver='player';best.wp=[];player.car=best;yaw=best.a;if(flies(best))msg(best.kind==='plane'?'Push up to speed past 25, then hold UP':'Hold UP to lift off. FIRE launches missiles',5)}
+ best.driver='player';best.wp=[];player.car=best;yaw=best.a;if(flies(best))msg(best.kind==='plane'?'Accelerate on runway, then hold UP at speed':'Hold UP to lift off. FIRE launches missiles',5)}
 const TALK={civ:["Happy New Year! Nearly, anyway.","You lost, pal?","Traffic in this city is a joke.","Best burgers are at the Burger Barn.","I didn't see anything. Ever.","The Job Office pays cash, if you're hungry.","Watch the red shirts. They bite.","Cops lose interest if you stay out of sight."],
  flee:["Get away from me!","Somebody call the cops!","Please, I've got a cat!"],gang:["This is our block.","Keep walking."],cop:["Move along.","I've got my eye on you."]};
 function closeShop(){if(shopEl){shopEl.remove();shopEl=null}}
@@ -305,6 +462,8 @@ function updateDriver(c,dt){
   [tx,tz]=c.wp[0];
   if(Math.hypot(tx-c.x,tz-c.z)<4){c.wp.shift();
    if(!c.wp.length){let opts=DIRS.filter(d=>!(d[0]===-c.dir[0]&&d[1]===-c.dir[1])&&c.node[0]+d[0]>=0&&c.node[0]+d[0]<=N&&c.node[1]+d[1]>=0&&c.node[1]+d[1]<=N);
+    opts=opts.filter(d=>CITY_WAYS.roadOpen(c.node[0],c.node[1],d[0],d[1]));
+    if(!opts.length)opts=[[-c.dir[0],-c.dir[1]]];
     let d=pick(opts);if(chase){const s=o=>Math.hypot((c.node[0]+o[0])*S-tgt.x,(c.node[1]+o[1])*S-tgt.z);d=opts.sort((a,b)=>s(a)-s(b))[0]}
     const r=rightOf(d),n=c.node,exit=[n[0]*S+d[0]*H+r[0]*3.5,n[1]*S+d[1]*H+r[1]*3.5];c.dir=d;c.node=[n[0]+d[0],n[1]+d[1]];c.wp=[exit,entry(c.node,d)]}}}
  const da=angDiff(Math.atan2(tx-c.x,tz-c.z),c.a);c.a+=clamp(da,-3*dt,3*dt);
@@ -315,19 +474,28 @@ function updateDriver(c,dt){
  c.v+=clamp(max-c.v,-30*dt,9*dt);
  /* un-jam */
  c.stuck=Math.abs(c.v)<.5?c.stuck+dt:0;if(c.stuck>6){c.x+=fx*4;c.z+=fz*4;c.stuck=0}}
+// Brake only while moving against the requested direction, then accelerate.
+function throttleSpeed(forward,gas,dt,bike,handbrake){
+ if(Math.abs(gas)<=.08)return forward*Math.exp(-(handbrake?1.5:.48)*dt);
+ const direction=Math.sign(gas),throttle=Math.abs(gas);
+ if(forward*direction<0){
+  const brakingRate=throttle*(handbrake?38:27),stopTime=Math.abs(forward)/brakingRate;
+  if(dt<=stopTime)return forward+direction*brakingRate*dt;
+  dt-=stopTime;forward=0;
+ }
+ const acceleration=direction>0?(bike?19:15):(bike?9:7);
+ return clamp(forward+direction*throttle*acceleration*dt,-10,bike?34:42);
+}
 function updateCar(c,dt){
  if(c.dead){c.dead-=dt;c.y=Math.max(0,(c.y||0)-30*dt);return}
  if(flies(c))return updateAir(c,dt);
  if(c.driver==='ai')updateDriver(c,dt);
  if(c.driver==='player'){
-  const gas=input.y,handbrake=input.run,bike=c.kind==='bike';
+  const gas=input.reverse?-1:input.y,handbrake=input.run,bike=c.kind==='bike';
   const fx=Math.sin(c.a),fz=Math.cos(c.a),rx=Math.cos(c.a),rz=-Math.sin(c.a);
   if(!Number.isFinite(c.vx)||!Number.isFinite(c.vz)){c.vx=fx*(c.v||0);c.vz=fz*(c.v||0)}
   let forward=c.vx*fx+c.vz*fz,lateral=c.vx*rx+c.vz*rz;
-  if(gas>.08)forward+=gas*(bike?19:15)*dt;
-  else if(gas<-.08){const braking=Math.min(Math.abs(forward),Math.abs(gas)*(handbrake?38:27)*dt);forward-=Math.sign(forward)*braking;if(Math.abs(forward)<.15)forward+=gas*(bike?9:7)*dt}
-  else forward*=Math.exp(-(handbrake?1.5:.48)*dt);
-  const max=bike?34:42;forward=clamp(forward,-10,max);
+  forward=throttleSpeed(forward,gas,dt,bike,handbrake);
   const speed=Math.abs(forward),steer=clamp(speed/(bike?5:7),0,1);
   const steerRate=(bike?2.65:2.05)*(handbrake?1.28:1)*steer;
   c.a-=input.x*steerRate*dt*(forward<-.5?-1:1);
@@ -407,15 +575,23 @@ function director(dt){
 
 /* ---------- input ---------- */
 const input={x:0,y:0,fire:false,run:false},keys={};
+let cameraPitch=0,cameraMode=0,lastY=0;
+const cameraNames=['CHASE','CLOSE','WIDE','SIDE','CABIN'];
+const canCabin=()=>player.car&&!flies(player.car)&&player.car.kind!=='bike';
+function cycleCamera(){
+ do{cameraMode=(cameraMode+1)%cameraNames.length}while(cameraMode===4&&!canCabin());
+ cameraPitch=0;$('cameraMode').textContent='CAM: '+cameraNames[cameraMode];
+}
+$('cameraMode').addEventListener('click',cycleCamera);
 let stickId=null,lookId=null,sx=0,sy=0,lastX=0,started=false;
 const stick=$('stick'),knob=$('knob');
 function stickMove(e){let dx=e.clientX-sx,dy=e.clientY-sy,m=Math.hypot(dx,dy);if(m>50){dx*=50/m;dy*=50/m}knob.style.left=32+dx+'px';knob.style.top=32+dy+'px';input.x=dx/50;input.y=-dy/50}
-cv.addEventListener('pointerdown',e=>{if(e.clientX<innerWidth*.45&&stickId===null){stickId=e.pointerId;sx=e.clientX;sy=e.clientY;stick.style.left=sx-60+'px';stick.style.bottom=innerHeight-sy-60+'px'}else{lookId=e.pointerId;lastX=e.clientX}try{cv.setPointerCapture(e.pointerId)}catch(x){}});
-cv.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickMove(e);else if(e.pointerId===lookId){yaw-=(e.clientX-lastX)*.008;lastX=e.clientX;lookT=2.5}});
+cv.addEventListener('pointerdown',e=>{if(e.clientX<innerWidth*.45&&stickId===null){stickId=e.pointerId;sx=e.clientX;sy=e.clientY;stick.style.left=sx-60+'px';stick.style.bottom=innerHeight-sy-60+'px'}else{lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY}try{cv.setPointerCapture(e.pointerId)}catch(x){}});
+cv.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickMove(e);else if(e.pointerId===lookId){yaw-=(e.clientX-lastX)*.008;cameraPitch=clamp(cameraPitch+(lastY-e.clientY)*.006,-1.1,1.1);lastX=e.clientX;lastY=e.clientY;lookT=2.5}});
 const up=e=>{if(e.pointerId===stickId){stickId=null;input.x=input.y=0;knob.style.left=knob.style.top='32px'}if(e.pointerId===lookId)lookId=null};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 const hold=(id,k)=>{const el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();input[k]=true});for(const n of ['pointerup','pointercancel','pointerleave'])el.addEventListener(n,()=>input[k]=false)};
-hold('fire','fire');hold('run','run');
+hold('fire','fire');hold('run','run');hold('reverseDrive','reverse');
 for(const [id,label,css] of [['up','▲ UP','right:118px;bottom:186px'],['down','▼ DOWN','right:196px;bottom:110px']]){
  const el=document.createElement('div');el.className='b';el.id=id;el.textContent=label;el.style.cssText=css+';display:none;background:#39f6';document.body.insertBefore(el,$('start'));hold(id,id)}
 const swap=()=>{for(let i=1;i<=GUNS.length;i++){const g=(player.gun+i)%GUNS.length;if(player.ammo[g]>0){player.gun=g;break}}};
@@ -424,20 +600,168 @@ function startGame(){if(started)return;started=true;$('start').style.display='no
 $('go').addEventListener('pointerup',e=>{e.preventDefault();startGame()});
 $('go').addEventListener('click',startGame);
 $('go').addEventListener('keydown',e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();startGame()}});
-addEventListener('keydown',e=>{if(e.repeat)return;keys[e.code]=true;if(e.code==='KeyF')toggleCar();if(e.code==='KeyE')use();if(e.code==='KeyQ')swap()});
+addEventListener('keydown',e=>{if(mapOpen||e.repeat)return;keys[e.code]=true;if(e.code==='KeyF')toggleCar();if(e.code==='KeyE')use();if(e.code==='KeyQ')swap();if(e.code==='KeyV')cycleCamera()});
 addEventListener('keyup',e=>keys[e.code]=false);
-function readKeys(){const k=(a)=>keys[a]?1:0;if(keys.KeyR||keys.KeyC||input.kb){input.up=!!keys.KeyR;input.down=!!keys.KeyC;input.kb=keys.KeyR||keys.KeyC}const x=k('KeyD')-k('KeyA'),y=k('KeyW')-k('KeyS');
- if(stickId===null){input.x=x;input.y=y}if(keys.ArrowLeft){yaw+=.04;lookT=2}if(keys.ArrowRight){yaw-=.04;lookT=2}}
+function readKeys(dt){const k=(a)=>keys[a]?1:0;if(keys.KeyR||keys.KeyC||input.kb){input.up=!!keys.KeyR;input.down=!!keys.KeyC;input.kb=keys.KeyR||keys.KeyC}const x=k('KeyD')-k('KeyA'),y=k('KeyW')-k('KeyS');
+ if(stickId===null){input.x=x;input.y=y}if(keys.ArrowLeft){yaw+=.04;lookT=2}if(keys.ArrowRight){yaw-=.04;lookT=2}
+ cameraPitch=clamp(cameraPitch+((keys.ArrowUp?1:0)-(keys.ArrowDown?1:0))*dt*1.5,-1.1,1.1);
+}
+
+/* ---------- full city map and road navigation ---------- */
+let mapOpen=false,route=null,mapPin=null,mapPreview=null,mapZoom=1,mapX=SIZE/2,mapZ=SIZE/2,lastRouteCheck=0;
+const mapCanvas=$('worldMapCanvas'),mapCtx=mapCanvas.getContext('2d');
+const mapPanel=$('worldMapPanel');
+function roadSnap(x,z){
+ let best=null,bestD=Infinity;
+ for(let i=0;i<=N;i++)for(let j=0;j<=N;j++)for(const [di,dj] of [[1,0],[0,1]]){
+  if(i+di>N||j+dj>N||!CITY_WAYS.roadOpen(i,j,di,dj))continue;
+  const ax=i*S,az=j*S,bx=(i+di)*S,bz=(j+dj)*S;
+  const t=clamp(((x-ax)*(bx-ax)+(z-az)*(bz-az))/(S*S),0,1);
+  const px=ax+(bx-ax)*t,pz=az+(bz-az)*t,d=(px-x)**2+(pz-z)**2;
+  if(d<bestD){bestD=d;best={x:px,z:pz,a:[i,j],b:[i+di,j+dj]}}
+ }
+ return best;
+}
+function gridRoute(start,goal){
+ const id=(i,j)=>i*(N+1)+j,first=id(...start),last=id(...goal);
+ const parent=new Int32Array((N+1)*(N+1));parent.fill(-1);parent[first]=first;
+ const queue=[first];
+ for(let n=0;n<queue.length&&parent[last]===-1;n++){
+  const cur=queue[n],i=Math.floor(cur/(N+1)),j=cur%(N+1);
+  for(const [di,dj] of DIRS){
+   const ni=i+di,nj=j+dj;
+   if(ni<0||nj<0||ni>N||nj>N||!CITY_WAYS.roadOpen(i,j,di,dj))continue;
+   const next=id(ni,nj);if(parent[next]!==-1)continue;parent[next]=cur;queue.push(next);
+  }
+ }
+ if(parent[last]===-1)return null;
+ const path=[];for(let q=last;;q=parent[q]){path.push({x:Math.floor(q/(N+1))*S,z:q%(N+1)*S});if(q===first)break}
+ return path.reverse();
+}
+function makeRoute(from,pin){
+ const start=roadSnap(from.x,from.z),end=roadSnap(pin.x,pin.z);if(!start||!end)return null;
+ let best=null,score=Infinity;
+ for(const a of [start.a,start.b])for(const b of [end.a,end.b]){
+  const path=gridRoute(a,b);if(!path)continue;
+  const length=Math.hypot(start.x-a[0]*S,start.z-a[1]*S)+(path.length-1)*S+Math.hypot(end.x-b[0]*S,end.z-b[1]*S);
+  if(length<score){score=length;best=path}
+ }
+ if(!best)return null;
+ return {points:[{x:start.x,z:start.z},...best,{x:end.x,z:end.z}],destination:{x:end.x,z:end.z},index:0};
+}
+function advanceRoute(p){
+ if(!route)return;
+ const now=performance.now();
+ if(now-lastRouteCheck<250)return;lastRouteCheck=now;
+ while(route.index<route.points.length-1&&dist(p,route.points[route.index])<13)route.index++;
+ if(dist(p,route.destination)<12){route=null;msg('Destination reached');return}
+ const current=route.points[route.index];
+ if(dist(p,current)>S*2.5){
+  const next=makeRoute(p,route.destination);if(next)route=next;
+ }
+}
+function mapView(){
+ const r=mapCanvas.getBoundingClientRect();
+ const scale=Math.min(r.width,r.height)/(SIZE+60)*mapZoom;
+ return {w:r.width,h:r.height,scale:Math.max(.001,scale)};
+}
+function mapToWorld(px,py,v=mapView()){return {x:mapX+(px-v.w/2)/v.scale,z:mapZ+(py-v.h/2)/v.scale}}
+function drawWorldMap(){
+ if(!mapOpen)return;
+ const v=mapView(),dpr=Math.min(devicePixelRatio||1,2);
+ if(!v.w||!v.h)return;
+ mapCanvas.width=Math.round(v.w*dpr);mapCanvas.height=Math.round(v.h*dpr);
+ const c=mapCtx;c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#10232d';c.fillRect(0,0,v.w,v.h);
+ c.translate(v.w/2,v.h/2);c.scale(v.scale,v.scale);c.translate(-mapX,-mapZ);
+ c.fillStyle='#34484a';c.fillRect(-H,-H,SIZE+2*H,SIZE+2*H);
+ c.fillStyle='#637577';for(const b of blocks)c.fillRect(b.x0,b.z0,b.w,b.w);
+ c.fillStyle='#8a9995';for(const b of buildings)c.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);
+ c.fillStyle='#23758d';for(const r of CITY_WAYS.water)c.fillRect(r[0],r[2],r[1]-r[0],r[3]-r[2]);
+ c.fillStyle='#b4c3c1';for(const t of CITY_WAYS.crossings){
+  const r=CITY_WAYS.rect(t.axis,t.a-4,t.b+4,t.v-H,t.v+H);c.fillRect(r[0],r[2],r[1]-r[0],r[3]-r[2]);
+ }
+ const labels=[['Bronx',5*S,4*S],['Manhattan',14*S,17*S],['Queens',24*S,13*S],['Brooklyn',22*S,24*S],['Staten Island',4*S,25*S]];
+ c.font='bold '+(12/v.scale)+'px sans-serif';c.textAlign='center';c.fillStyle='#e3f6f2';
+ for(const [name,x,z] of labels)c.fillText(name,x,z);
+ c.fillStyle='#718184';c.fillRect(LGA.x0,LGA.z0,LGA.x1-LGA.x0,LGA.z1-LGA.z0);
+ c.fillStyle='#30363d';c.fillRect(LGA.x0,(AIR.j1+.5)*S-8,LGA.x1-LGA.x0,16);
+ c.fillStyle='#91ad68';c.beginPath();c.ellipse(LIBERTY.x,LIBERTY.z,13,14,0,0,Math.PI*2);c.fill();
+ const shown=mapPin&&route?null:route;
+ function line(points,color,width){
+  if(!points||!points.length)return;c.beginPath();points.forEach((p,i)=>i?c.lineTo(p.x,p.z):c.moveTo(p.x,p.z));
+  c.strokeStyle=color;c.lineWidth=width/v.scale;c.lineJoin='round';c.stroke();
+ }
+ const preview=mapPreview;
+ const path=preview||shown;if(path)line(path.points,'#4ff4e0',3);
+ const dot=(p,color,r)=>{c.beginPath();c.arc(p.x,p.z,r/v.scale,0,Math.PI*2);c.fillStyle=color;c.fill()};
+ dot(player.car||player,'#fff',5);dot(LIBERTY,'#bce88c',3);
+ if(mapPin)dot(preview?.destination||mapPin,'#ffcc46',6);else if(route)dot(route.destination,'#ffcc46',6);
+ c.setTransform(dpr,0,0,dpr,0,0);c.font='bold 13px sans-serif';c.fillStyle='#dff';c.fillText('N ↑',12,20);
+ const hint=$('mapHint');hint.textContent=mapPin?(preview?'Nearest road selected. Tap Navigate.':'No road route found here.'):'Tap a road to set a destination. Drag to pan.';
+}
+function closeWorldMap(){
+ mapOpen=false;mapPanel.style.display='none';mapPin=mapPreview=null;
+ for(const k of Object.keys(keys))keys[k]=false;
+ input.x=input.y=0;input.fire=input.run=input.reverse=false;stickId=lookId=null;
+}
+$('openMap').addEventListener('click',()=>{
+ if(!started)return;
+ mapOpen=true;mapPin=route?{...route.destination}:null;mapPreview=mapPin?makeRoute(player.car||player,mapPin):null;mapX=SIZE/2;mapZ=SIZE/2;mapZoom=1;
+ mapPanel.style.display='flex';requestAnimationFrame(drawWorldMap);
+});
+const placeSelect=$('mapPlaces');
+ LANDMARKS.forEach((l,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent=l.name;placeSelect.appendChild(option)});
+ placeSelect.addEventListener('change',()=>{
+  if(placeSelect.value==='')return;
+  const l=LANDMARKS[Number(placeSelect.value)];mapPin={x:l.x,z:l.z};
+  mapPreview=makeRoute(player.car||player,mapPin);mapX=l.x;mapZ=l.z;mapZoom=Math.max(mapZoom,3);drawWorldMap();
+ });
+ $('mapClose').addEventListener('click',closeWorldMap);
+$('mapZoomIn').addEventListener('click',()=>{mapZoom=clamp(mapZoom*1.6,1,16);drawWorldMap()});
+$('mapZoomOut').addEventListener('click',()=>{mapZoom=clamp(mapZoom/1.6,1,16);drawWorldMap()});
+$('mapCenter').addEventListener('click',()=>{const p=player.car||player;mapX=p.x;mapZ=p.z;mapZoom=4;drawWorldMap()});
+$('clearRoute').addEventListener('click',()=>{route=null;mapPin=mapPreview=null;drawWorldMap()});
+$('confirmRoute').addEventListener('click',()=>{
+ if(!mapPin)return;const next=makeRoute(player.car||player,mapPin);
+ if(!next){$('mapHint').textContent='No road route found here.';return}
+ route=next;closeWorldMap();msg('Route set');
+});
+let mapDrag=null;
+mapCanvas.addEventListener('pointerdown',e=>{
+ if(mapDrag)return;mapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:mapX,cz:mapZ,moved:false};
+ mapCanvas.setPointerCapture(e.pointerId);
+});
+mapCanvas.addEventListener('pointermove',e=>{
+ if(!mapDrag||mapDrag.id!==e.pointerId)return;
+ const dx=e.clientX-mapDrag.x,dy=e.clientY-mapDrag.y;
+ if(Math.hypot(dx,dy)>6)mapDrag.moved=true;
+ if(mapDrag.moved){const s=mapView().scale;mapX=clamp(mapDrag.cx-dx/s,-H,SIZE+H);mapZ=clamp(mapDrag.cz-dy/s,-H,SIZE+H);drawWorldMap()}
+});
+mapCanvas.addEventListener('pointerup',e=>{
+ if(!mapDrag||mapDrag.id!==e.pointerId)return;
+ if(!mapDrag.moved){const r=mapCanvas.getBoundingClientRect(),p=mapToWorld(e.clientX-r.left,e.clientY-r.top);
+  mapPin={x:clamp(p.x,0,SIZE),z:clamp(p.z,0,SIZE)};mapPreview=makeRoute(player.car||player,mapPin);drawWorldMap()}
+ mapDrag=null;
+});
+mapCanvas.addEventListener('pointercancel',()=>mapDrag=null);
+mapCanvas.addEventListener('wheel',e=>{
+ e.preventDefault();const r=mapCanvas.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top,before=mapToWorld(px,py);
+ mapZoom=clamp(mapZoom*(e.deltaY<0?1.35:1/1.35),1,16);
+ const after=mapToWorld(px,py);mapX+=before.x-after.x;mapZ+=before.z-after.z;drawWorldMap();
+},{passive:false});
+addEventListener('resize',drawWorldMap);
+addEventListener('keydown',e=>{if(mapOpen&&e.code==='Escape')closeWorldMap()});
 
 /* ---------- update / draw ---------- */
 function update(dt){
- time+=dt;readKeys();player.cd-=dt;lookT-=dt;
+ time+=dt;advanceRoute(player.car||player);readKeys(dt);player.cd-=dt;lookT-=dt;
  if(input.fire||keys.Space)shoot();
+ $('reverseDrive').style.display=player.car&&!flies(player.car)?'flex':'none';
  const run=input.run||keys.ShiftLeft;const keepRun=input.run;input.run=run;
  for(const c of cars)if(c.driver||c.dead||Math.abs(c.v)>.1||c.y>0||dist(c,player)<150)updateCar(c,dt);
  updateRockets(dt);if(shopEl&&(player.car||!clerks.some(k=>k.type==='gun'&&dist(player,k)<8)))closeShop();
  if(player.car){player.x=player.car.x;player.z=player.car.z;player.a=player.car.a;
-  if(lookT<=0)yaw+=angDiff(player.car.a+(player.car.v<-2?Math.PI:0),yaw)*Math.min(1,3*dt)}
+  if(lookT<=0)yaw+=angDiff(player.car.a,yaw)*Math.min(1,3*dt)}
  else{const m=Math.min(1,Math.hypot(input.x,input.y));
   if(m>.12){const fx=Math.sin(yaw),fz=Math.cos(yaw),dx=fx*input.y-fz*input.x,dz=fz*input.y+fx*input.x;player.a=Math.atan2(dx,dz);
    const sp=(run?8.5:5)*m;player.x+=Math.sin(player.a)*sp*dt;player.z+=Math.cos(player.a)*sp*dt;collide(player,.5);player.walk+=sp*dt*2}
@@ -514,21 +838,32 @@ function camera(aspect,tx,tz,ind){
 function project(x,y,z){const m=vp,w=m[3]*x+m[7]*y+m[11]*z+m[15];if(w<=0)return null;return[((m[0]*x+m[4]*y+m[8]*z+m[12])/w+1)/2*lab.width,(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/w)/2*lab.height]}
 function render(){
  const me=player.car||player;
- threeRenderer.render({player,cars,peds,rockets,drops,shots,sparks,job,time,yaw,daylight:.5+.5*Math.sin(time*.012-Math.PI/2),altitude:altitude()});
+ threeRenderer.render({player,cars,peds,rockets,drops,shots,sparks,job,time,yaw,pitch:cameraPitch,cameraMode,daylight:.5+.5*Math.sin(time*.012-Math.PI/2),altitude:altitude()});
  hud();minimap(me);
 }
 const ICON={gun:['G','#f55'],food:['F','#fa3'],hosp:['+','#fff'],bank:['$','#7f7'],job:['J','#3fd'],cop:['P','#69f'],club:['C','#d7f']};
-function hud(){$('money').textContent='$'+player.money;$('hp').textContent='♥ '+Math.ceil(Math.max(0,player.hp))+(player.armor>0?'  ⛨ '+Math.ceil(player.armor):'');
- $('gun').textContent=flies(player.car)?'MISSILES  ▲ '+Math.round(player.car.y||0)+'m':GUNS[player.gun].n+(player.gun?' '+player.ammo[player.gun]:'');$('stars').textContent=wanted?'★'.repeat(wanted):'';
- $('job').textContent=job?job.text+(isFinite(job.left)?' ('+Math.ceil(job.left)+'s)':''):''}
+function hud(){
+ $('money').textContent='$'+player.money;
+ $('hp').textContent='♥ '+Math.ceil(Math.max(0,player.hp))+(player.armor>0?'  ⛨ '+Math.ceil(player.armor):'');
+ $('district').textContent=districtAt(Math.floor(player.x/S),Math.floor(player.z/S));
+ updateLandmarkNav(player.car||player);
+ $('gun').textContent=flies(player.car)?'MISSILES  ▲ '+Math.round(player.car.y||0)+'m':GUNS[player.gun].n+(player.gun?' '+player.ammo[player.gun]:'');
+ $('stars').textContent=wanted?'★'.repeat(wanted):'';
+ $('job').textContent=job?job.text+(isFinite(job.left)?' ('+Math.ceil(job.left)+'s)':''):'';
+}
 const mc=$('map').getContext('2d');
 function minimap(me){const k=1.7;mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#455';mc.fillRect(0,0,240,240);
  mc.translate(120,120);mc.rotate(yaw+Math.PI);mc.scale(k,k);mc.translate(-me.x,-me.z);
  mc.fillStyle='#99a';const close=(x,z)=>Math.abs(x-me.x)<100&&Math.abs(z-me.z)<100;for(const b of blocks)if(close(b.x0,b.z0))mc.fillRect(b.x0,b.z0,b.w,b.w);
+ mc.fillStyle='#287b98';for(const r of CITY_WAYS.water)mc.fillRect(r[0],r[2],r[1]-r[0],r[3]-r[2]);
+ mc.fillStyle='#aaa';for(const t of CITY_WAYS.crossings){const r=CITY_WAYS.rect(t.axis,t.a,t.b,t.v-H,t.v+H);mc.fillRect(r[0],r[2],r[1]-r[0],r[3]-r[2]);}
  mc.fillStyle='#555';mc.fillRect(AIR.i0*S-H,AIR.j0*S-H,(AIR.i1-AIR.i0+1)*S+W,(AIR.j1-AIR.j0+1)*S+W);
  mc.fillStyle='#667';for(const b of buildings)if(close(b.x,b.z))mc.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);
  const mark=(o,t,c,clampIt)=>{let dx=o.x-me.x,dz=o.z-me.z,d=Math.hypot(dx,dz);if(d>62){if(!clampIt)return;dx*=62/d;dz*=62/d}
   mc.save();mc.translate(me.x+dx,me.z+dz);mc.rotate(-yaw-Math.PI);mc.fillStyle='#000c';mc.beginPath();mc.arc(0,0,5,0,7);mc.fill();mc.fillStyle=c;mc.font='bold 8px sans-serif';mc.textAlign='center';mc.fillText(t,0,3);mc.restore()};
+ mc.fillStyle='#8b9d68';mc.beginPath();mc.ellipse(LIBERTY.x,LIBERTY.z,12,13,0,0,Math.PI*2);mc.fill();
+ if(route){mc.beginPath();const p=route.points[route.index];mc.moveTo(me.x,me.z);for(const q of route.points.slice(route.index))mc.lineTo(q.x,q.z);mc.strokeStyle='#4ff4e0';mc.lineWidth=1.5;mc.stroke()}
+ const dest=route?route.destination:LANDMARKS[selectedLandmark];mark(dest,'◆','#6ff',true);
  for(const b of buildings)if(ICON[b.type])mark(b,ICON[b.type][0],ICON[b.type][1]);
  if(story<STORY.length&&!(job&&job.story))mark(sal,'★','#fc3',true);
  for(const p of peds)if(p.state!=='dead'&&(p.kind==='cop'&&wanted||p.job)){mc.fillStyle=p.job?'#f22':'#36f';mc.fillRect(p.x-2,p.z-2,4,4)}
@@ -538,10 +873,10 @@ function minimap(me){const k=1.7;mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#455
  mc.setTransform(1,0,0,1,120,120);mc.rotate(-angDiff(player.a,yaw));mc.fillStyle='#fff';mc.beginPath();mc.moveTo(0,-10);mc.lineTo(7,8);mc.lineTo(-7,8);mc.fill()}
 
 buildWorld();{const a=[];addBox(a,0,0,0,1,1,1,[1,1,1]);cube=mesh(a)}populate();
-const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks});
+const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks,cityWays:CITY_WAYS,airport:LGA,liberty:LIBERTY,helipad:{x:PAD.i*S+H+20,z:PAD.j*S+H+20}});
 let last=performance.now();
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
-function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}
+function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden&&!mapOpen)update(dt);if(!mapOpen)render();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 /* revision tag: bump on every upload */
-{const v=document.createElement('div');v.textContent='REV 17 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}
+{const v=document.createElement('div');v.textContent='REV 20 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}

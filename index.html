@@ -25,12 +25,14 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}#gl,#l
 #start h1{font-size:40px;color:#fc3;letter-spacing:3px}
 #loadError{display:none;position:fixed;inset:0;z-index:30;background:#090d18;color:#fff;padding:28px;place-items:center;text-align:center;font:16px system-ui}
 #loadError button{padding:12px 22px;border:0;border-radius:10px;background:#f5c542;font-weight:700;margin-top:16px}
+#landmarkNav{position:fixed;left:140px;top:52px;max-width:min(190px,calc(100vw - 150px));color:#9fe;font-size:12px;z-index:3}
+#landmarkSelect{max-width:100%;background:#18343c;color:#bff;border:1px solid #6aa;border-radius:4px;font-size:12px;padding:3px}
 </style>
 </head>
 <body>
 <canvas id="three"></canvas><canvas id="gl"></canvas><canvas id="lab" style="pointer-events:none"></canvas><canvas id="map" width="240" height="240"></canvas>
 <div id="hud"><div id="money"></div><div id="hp"></div><div id="gun"></div><div id="stars"></div></div>
-<div id="msg"></div><div id="district"></div><div id="job"></div><div id="say"></div>
+<div id="msg"></div><div id="district"></div><div id="landmarkNav"><select id="landmarkSelect" aria-label="Navigate to landmark"></select><div id="landmarkDistance"></div></div><div id="job"></div><div id="say"></div>
 <div id="stick"><div id="knob"></div></div>
 <div class="b" id="fire">FIRE</div><div class="b" id="car">CAR</div><div class="b" id="act">USE /<br>TALK</div><div class="b" id="swap">SWAP<br>GUN</div><div class="b" id="run">RUN /<br>BRAKE</div>
 <div id="start"><h1>BLOCK CITY HEAT</h1>

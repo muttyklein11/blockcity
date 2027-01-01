@@ -148,6 +148,16 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  for(let i=0;i<waterPos.count;i++){const x=waterPos.getX(i),z=waterPos.getY(i);waterPos.setZ(i,Math.sin(x*.035)*.55+Math.cos(z*.045)*.38);}
  waterGeo.computeVertexNormals();
  const sea=new THREE.Mesh(waterGeo,waterMat);sea.rotation.x=-Math.PI/2;sea.position.set(756,-.28,1775);sea.receiveShadow=true;harbor.add(sea);
+ // Continuous waterfront promenade connects the southern city edge to the ferry terminal.
+ const quayMat=mat(0x777d80,.9,0,surfaceTexture(0x777d80,0xc2c0b8,700));
+ const quay=new THREE.Mesh(new THREE.BoxGeometry(420,2.4,42),quayMat);quay.position.set(1190,1,1505);quay.castShadow=true;quay.receiveShadow=true;harbor.add(quay);
+ const pierMat=mat(0x765b43,.88);
+ for(const x of [1080,1190,1300]){
+  const pier=new THREE.Mesh(new THREE.BoxGeometry(9,1.2,92),pierMat);pier.position.set(x,.25,1572);pier.castShadow=true;harbor.add(pier);
+  for(let z=1535;z<1618;z+=20)for(const side of [-1,1]){const post=new THREE.Mesh(new THREE.CylinderGeometry(.55,.7,5,7),pierMat);post.position.set(x+side*3.5,1.5,z);harbor.add(post);}
+ }
+ const terminal=new THREE.Mesh(new THREE.BoxGeometry(42,8,20),mat(0xb9b7aa,.85));terminal.position.set(1190,5,1480);terminal.castShadow=true;harbor.add(terminal);
+ const terminalRoof=new THREE.Mesh(new THREE.BoxGeometry(48,1,24),mat(0x333d46,.65,.35));terminalRoof.position.set(1190,9.5,1480);harbor.add(terminalRoof);
  // Layered rocky island and landscaped promenade.
  const islandMat=mat(0x77766c,.95),islandGrass=mat(0x315d3d,.98),islandPath=mat(0xb8ae91,.92);
  const islandBase=new THREE.Mesh(new THREE.CylinderGeometry(45,52,5,48),islandMat);islandBase.position.set(1190,.5,1588);islandBase.scale.z=.78;islandBase.receiveShadow=true;islandBase.castShadow=true;harbor.add(islandBase);

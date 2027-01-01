@@ -32,7 +32,7 @@ jobs:
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Block-City-Heat-REV15-APK
+          name: Block-City-Heat-REV16-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Publish GitHub release with APK
@@ -40,8 +40,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="rev15-${GITHUB_RUN_NUMBER}"
+          TAG="rev16-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk \
-            --title "Block City Heat REV15 Android APK" \
-            --notes "REV15 Android build. The game engine and Three.js are bundled in the APK for offline play. This is a debug-signed build." \
+            --title "Block City Heat REV16 Android APK" \
+            --notes "REV16 Android build. The game engine and Three.js are bundled in the APK for offline play. This is a debug-signed build." \
             --repo "$GITHUB_REPOSITORY"

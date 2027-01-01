@@ -30,11 +30,9 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}
 <div style="font-size:12px;opacity:.7">Keyboard: WASD, Space fire, F car, E use, Q swap, Shift run/brake, arrows camera</div>
 <div class="b" id="go" style="position:static;width:110px;height:110px;font-size:20px;background:#3a6">PLAY</div></div>
 <script>
-/* newest game.js from GitHub Pages; the built-in copy if offline or not uploaded yet */
-(async()=>{const run=src=>{const s=document.createElement('script');s.src=src;document.body.appendChild(s)};
-try{const c=new AbortController(),t=setTimeout(()=>c.abort(),5000);
-const r=await fetch('https://muttyklein11.github.io/blockcity/game.js?t='+Date.now(),{signal:c.signal,cache:'no-store'});
-const code=r.ok?await r.text():'';clearTimeout(t);if(!code.includes('buildWorld'))throw 0;
-const s=document.createElement('script');s.textContent=code;document.body.appendChild(s)}
-catch(e){run('game.js')}})();
+/* newest game.js from GitHub Pages; the built-in copy if that fails */
+(()=>{let done=false;const load=(src,fail)=>{const s=document.createElement('script');s.src=src;if(fail)s.onerror=fail;s.onload=()=>done=true;document.body.appendChild(s)};
+const builtin=()=>{if(done)return;done=true;window.BUILTIN=true;load('game.js')};
+load('https://muttyklein11.github.io/blockcity/game.js?t='+Date.now(),builtin);
+setTimeout(builtin,8000)})();
 </script></body></html>

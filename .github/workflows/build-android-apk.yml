@@ -1,0 +1,38 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out game
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Package offline game assets
+        run: |
+          mkdir -p app/src/main/assets/game/vendor
+          cp index.html game.js engine3d.js app/src/main/assets/game/
+          cp vendor/three.module.min.js app/src/main/assets/game/vendor/
+      - name: Build APK
+        run: gradle --no-daemon assembleDebug
+      - name: Publish GitHub release with APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="rev15-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk \
+            --title "Block City Heat REV15 Android APK" \
+            --notes "REV15 Android build. The game assets are bundled locally for offline play. Install the APK on Android. This is a debug-signed build." \
+            --repo "$GITHUB_REPOSITORY"

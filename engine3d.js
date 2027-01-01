@@ -52,8 +52,9 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  const typeColors={gun:0x9a5a43,food:0xb8874c,hosp:0xbacbd0,bank:0x8c887d,job:0x527b78,cop:0x52637d,club:0x54405f,home:0x777d88};
  const glassMat=mat(0x29465d,.24,.32),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
  for(const b of buildings){
-  if(!bodyGroups.has(b.type))bodyGroups.set(b.type,[]);
-  bodyGroups.get(b.type).push(b);
+  const groupKey=b.type+':'+(b.district||'outer');
+  if(!bodyGroups.has(groupKey))bodyGroups.set(groupKey,[]);
+  bodyGroups.get(groupKey).push(b);
   roofItems.push({x:b.x,y:b.h+.22,z:b.z,sx:b.w+.5,sy:.45,sz:b.d+.5});
   doorItems.push({x:b.x,y:1.5,z:b.z+(b.face||1)*(b.d/2+.08),sx:2.5,sy:2.9,sz:.16});
   signItems.push({x:b.x,y:3.9,z:b.z+(b.face||1)*(b.d/2+.08),sx:Math.min(b.w-1,8),sy:.85,sz:.18});
@@ -104,9 +105,11 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   cable([[16.5*S,43,24*S+side*8],[17*S,43,24*S+side*8],[19.5*S,22,24*S+side*8],[22*S,43,24*S+side*8],[22.5*S,43,24*S+side*8]]);
   for(let x=17*S;x<=22*S;x+=18){const hanger=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,18,6),bridgeCable);hanger.position.set(x,15,24*S+side*8);bridge.add(hanger);}
  }
- for(const [type,items] of bodyGroups){
-  const base=typeColors[type]||0x777d88;
-  const facade=mat(0xffffff,.9,0,surfaceTexture(base,0xe8e2d8,650));
+ for(const [groupKey,items] of bodyGroups){
+  const [type,district]=groupKey.split(':');
+  const districtColor=district==='midtown'?0x526b7d:district==='financial'?0x77766f:district==='brooklyn'?0x9a5944:district==='queens'?0x8b7662:null;
+  const base=districtColor||typeColors[type]||0x777d88;
+  const facade=mat(0xffffff,.9,district==='midtown'?.12:0,surfaceTexture(base,0xe8e2d8,650));
   addInstances(items.map(b=>({x:b.x,y:b.h/2,z:b.z,sx:b.w,sy:b.h,sz:b.d})),bodyGeo,facade);
  }
  addInstances(roofItems,roofGeo,roofMat);addInstances(doorItems,bodyGeo,doorMat);

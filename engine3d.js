@@ -37,9 +37,6 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   dashObj.position.set(t,.075,i*S);dashObj.rotation.y=Math.PI/2;dashObj.updateMatrix();dashes.setMatrixAt(di++,dashObj.matrix);
  }
  dashes.count=di;dashes.instanceMatrix.needsUpdate=true;city.add(dashes);
- const windowPositions=[]; const windowPositions=[];
- const typeColors={gun:0x9a5a43,food:0xb8874c,hosp:0xbacbd0,bank:0x8c887d,job:0x527b78,cop:0x52637d,club:0x54405f,home:0x777d88};
- const glassMat=mat(0x29465d,.24,.32),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
  const bodyGeo=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.BoxGeometry(1,1,1);
  const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[];
  const windowPositions=[];

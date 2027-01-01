@@ -30,53 +30,61 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   const wl=new THREE.Mesh(new THREE.BoxGeometry(SIZE+54,.17,5),walkMat),wr=wl.clone();wl.position.set((SIZE-S)/2,.015,i*S-9);wr.position.set((SIZE-S)/2,.015,i*S+9);city.add(wl,wr);
  }
  const dashGeo=new THREE.BoxGeometry(.22,.025,3.2);
+ const dashCount=(N+1)*Math.ceil(SIZE/10)*2;
+ const dashes=new THREE.InstancedMesh(dashGeo,line,dashCount),dashObj=new THREE.Object3D();let di=0;
  for(let i=0;i<=N;i++)for(let t=8;t<SIZE;t+=10){
-  const a=new THREE.Mesh(dashGeo,line);a.position.set(i*S,.075,t);city.add(a);
-  const b=new THREE.Mesh(dashGeo,line);b.rotation.y=Math.PI/2;b.position.set(t,.075,i*S);city.add(b);
+  dashObj.position.set(i*S,.075,t);dashObj.rotation.set(0,0,0);dashObj.updateMatrix();dashes.setMatrixAt(di++,dashObj.matrix);
+  dashObj.position.set(t,.075,i*S);dashObj.rotation.y=Math.PI/2;dashObj.updateMatrix();dashes.setMatrixAt(di++,dashObj.matrix);
  }
+ dashes.count=di;dashes.instanceMatrix.needsUpdate=true;city.add(dashes);
+ const windowPositions=[]; const windowPositions=[];
+ const typeColors={gun:0x9a5a43,food:0xb8874c,hosp:0xbacbd0,bank:0x8c887d,job:0x527b78,cop:0x52637d,club:0x54405f,home:0x777d88};
+ const glassMat=mat(0x29465d,.24,.32),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
+ const bodyGeo=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.BoxGeometry(1,1,1);
+ const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[];
  const windowPositions=[];
  const typeColors={gun:0x9a5a43,food:0xb8874c,hosp:0xbacbd0,bank:0x8c887d,job:0x527b78,cop:0x52637d,club:0x54405f,home:0x777d88};
  const glassMat=mat(0x29465d,.24,.32),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
  for(const b of buildings){
-  const group=new THREE.Group();group.position.set(b.x,0,b.z);
-  const color=typeColors[b.type]||0x777d88,wallMat=mat(color,.88),baseMat=mat(0x625f58);
-  const body=new THREE.Mesh(new THREE.BoxGeometry(b.w,b.h,b.d),wallMat);body.position.y=b.h/2;body.castShadow=true;body.receiveShadow=true;group.add(body);
-  const roof=new THREE.Mesh(new THREE.BoxGeometry(b.w+.5,.45,b.d+.5),roofMat);roof.position.y=b.h+.22;roof.castShadow=true;group.add(roof);
-  const plinth=new THREE.Mesh(new THREE.BoxGeometry(b.w+.12,.35,b.d+.12),baseMat);plinth.position.y=.2;group.add(plinth);
+  if(!bodyGroups.has(b.type))bodyGroups.set(b.type,[]);
+  bodyGroups.get(b.type).push(b);
+  roofItems.push({x:b.x,y:b.h+.22,z:b.z,sx:b.w+.5,sy:.45,sz:b.d+.5});
+  doorItems.push({x:b.x,y:1.5,z:b.z+(b.face||1)*(b.d/2+.08),sx:2.5,sy:2.9,sz:.16});
+  signItems.push({x:b.x,y:3.9,z:b.z+(b.face||1)*(b.d/2+.08),sx:Math.min(b.w-1,8),sy:.85,sz:.18});
+  if(b.h>9)for(let q=-1;q<=1;q++)utilityItems.push({x:b.x+q*2,y:b.h+.75,z:b.z,sx:1.2,sy:.8,sz:1.2});
   const floors=Math.max(1,Math.floor((b.h-2.5)/3));
   for(let floor=0;floor<floors;floor++){
    const y=2.1+floor*3.0;
-   for(let x=-b.w/2+1.7;x<b.w/2-1;x+=3.05){
-    windowPositions.push([b.x+x,y,b.z+b.d/2+.035],[b.x+x,y,b.z-b.d/2-.035]);
-   }
-   for(let z=-b.d/2+1.7;z<b.d/2-1;z+=3.05){
-    windowPositions.push([b.x+b.w/2+.035,y,b.z+z],[b.x-b.w/2-.035,y,b.z+z]);
-   }
+   for(let x=-b.w/2+1.7;x<b.w/2-1;x+=3.05)windowPositions.push([b.x+x,y,b.z+b.d/2+.035],[b.x+x,y,b.z-b.d/2-.035]);
+   for(let z=-b.d/2+1.7;z<b.d/2-1;z+=3.05)windowPositions.push([b.x+b.w/2+.035,y,b.z+z],[b.x-b.w/2-.035,y,b.z+z]);
   }
-  const frontZ=(b.face||1)*(b.d/2+.08);
-  const door=new THREE.Mesh(new THREE.BoxGeometry(2.5,2.9,.16),doorMat);door.position.set(0,1.5,frontZ);group.add(door);
-  const sign=new THREE.Mesh(new THREE.BoxGeometry(Math.min(b.w-1,8),.85,.18),mat(typeColors[b.type]||0x333a42,.5));sign.position.set(0,3.9,frontZ);group.add(sign);
-  if(b.h>9){for(let q=-1;q<=1;q++){const unit=new THREE.Mesh(new THREE.BoxGeometry(1.2,.8,1.2),concrete);unit.position.set(q*2,b.h+.75,0);group.add(unit)}}
-  city.add(group);
  }
+ const dummy=new THREE.Object3D();
+ function addInstances(items,geometry,material,scaleFromItem=true){
+  if(!items.length)return;
+  const inst=new THREE.InstancedMesh(geometry,material,items.length);
+  items.forEach((it,i)=>{dummy.position.set(it.x,it.y,it.z);dummy.rotation.set(0,0,0);dummy.scale.set(it.sx,it.sy,it.sz);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix)});
+  inst.instanceMatrix.needsUpdate=true;inst.castShadow=true;inst.receiveShadow=true;city.add(inst);
+ }
+ for(const [type,items] of bodyGroups)addInstances(items.map(b=>({x:b.x,y:b.h/2,z:b.z,sx:b.w,sy:b.h,sz:b.d})),bodyGeo,mat(typeColors[type]||0x777d88,.88));
+ addInstances(roofItems,roofGeo,roofMat);addInstances(doorItems,bodyGeo,doorMat);
+ addInstances(signItems,bodyGeo,mat(0x343b43,.5));addInstances(utilityItems,bodyGeo,concrete);
  if(windowPositions.length){
   const geo=new THREE.BoxGeometry(1.22,1.45,.09);
   const inst=new THREE.InstancedMesh(geo,glassMat,windowPositions.length);
   const obj=new THREE.Object3D();windowPositions.forEach((p,i)=>{obj.position.set(...p);obj.updateMatrix();inst.setMatrixAt(i,obj.matrix)});
   inst.instanceMatrix.needsUpdate=true;inst.castShadow=false;inst.receiveShadow=true;city.add(inst);
  }
- const trees=[];
  const trunkMat=mat(0x59402a),leafMats=[mat(0x245b35),mat(0x327044),mat(0x416f3b)];
- for(const b of blocks){
-  if(!buildings.some(x=>x.x>=b.x0&&x.x<=b.x0+b.w&&x.z>=b.z0&&x.z<=b.z0+b.w))continue;
- }
- function makeTree(x,z,scale=1){
-  const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(scale);
-  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.28,2.4,7),trunkMat);trunk.position.y=1.2;trunk.castShadow=true;g.add(trunk);
-  const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.7,1),leafMats[(Math.random()*leafMats.length)|0]);crown.position.y=3.1;crown.scale.set(1,1.25,1);crown.castShadow=true;g.add(crown);city.add(g);
- }
- // Street trees placed consistently along the wide sidewalks.
- for(let i=0;i<=N;i++)for(let t=35;t<SIZE;t+=105){makeTree(i*S-10,t,.72);makeTree(i*S+10,t,.72)}
+ const treePositions=[];
+ for(let i=0;i<=N;i++)for(let t=35;t<SIZE;t+=105){treePositions.push([i*S-10,t],[i*S+10,t])}
+ const trunkInst=new THREE.InstancedMesh(new THREE.CylinderGeometry(.18,.28,2.4,7),trunkMat,treePositions.length);
+ const crownInst=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7,1),leafMats[1],treePositions.length);
+ treePositions.forEach(([x,z],i)=>{
+  dummy.position.set(x,1.2,z);dummy.scale.set(1,1,1);dummy.updateMatrix();trunkInst.setMatrixAt(i,dummy.matrix);
+  dummy.position.set(x,3.1,z);dummy.scale.set(1,1.25,1);dummy.updateMatrix();crownInst.setMatrixAt(i,dummy.matrix);
+ });
+ trunkInst.instanceMatrix.needsUpdate=true;crownInst.instanceMatrix.needsUpdate=true;trunkInst.castShadow=true;crownInst.castShadow=true;city.add(trunkInst,crownInst);
  const dynamic=new Map();
  const wheelGeo=new THREE.CylinderGeometry(.43,.43,.28,12);wheelGeo.rotateZ(Math.PI/2);
  const tire=mat(0x101214,.95),rim=mat(0x9ba4aa,.32,.78);

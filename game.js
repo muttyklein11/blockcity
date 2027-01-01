@@ -14,7 +14,7 @@ function addBox(){}
 function mesh(){return {n:0}}
 function bind(){}
 function box(){}
-const cube={};
+let cube={};
 
 /* ---------- world ---------- */
 const grid=new Map(),CELL=18;

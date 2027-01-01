@@ -44,7 +44,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  }
  dashes.count=di;dashes.instanceMatrix.needsUpdate=true;city.add(dashes);
  const bodyGeo=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.BoxGeometry(1,1,1);
- const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[];
+ const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[];
  const windowPositions=[];
  const typeColors={gun:0x9a5a43,food:0xb8874c,hosp:0xbacbd0,bank:0x8c887d,job:0x527b78,cop:0x52637d,club:0x54405f,home:0x777d88};
  const glassMat=mat(0x29465d,.24,.32),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
@@ -55,6 +55,11 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   doorItems.push({x:b.x,y:1.5,z:b.z+(b.face||1)*(b.d/2+.08),sx:2.5,sy:2.9,sz:.16});
   signItems.push({x:b.x,y:3.9,z:b.z+(b.face||1)*(b.d/2+.08),sx:Math.min(b.w-1,8),sy:.85,sz:.18});
   if(b.h>9)for(let q=-1;q<=1;q++)utilityItems.push({x:b.x+q*2,y:b.h+.75,z:b.z,sx:1.2,sy:.8,sz:1.2});
+  if(['food','club','gun','job','bank'].includes(b.type)){
+   const face=b.face||1,front=b.z+face*(b.d/2+.48);
+   awningItems.push({x:b.x,y:3.25,z:front,sx:Math.min(b.w-1,8),sy:.22,sz:1.05,face,type:b.type});
+  }
+  if(b.type==='home'&&b.h>10)for(let y=5.1;y<b.h-2;y+=6)balconyItems.push({x:b.x,y,z:b.z+(b.face||1)*(b.d/2+.42),sx:b.w*.72,sy:.12,sz:.8});
   const floors=Math.max(1,Math.floor((b.h-2.5)/3));
   for(let floor=0;floor<floors;floor++){
    const y=2.1+floor*3.0;
@@ -76,6 +81,13 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  }
  addInstances(roofItems,roofGeo,roofMat);addInstances(doorItems,bodyGeo,doorMat);
  addInstances(signItems,bodyGeo,mat(0x343b43,.5));addInstances(utilityItems,bodyGeo,concrete);
+ const awningColors={food:0xb52f26,club:0x673d9b,gun:0x8b5a36,job:0x287d75,bank:0x9c873d};
+ const awningGeo=new THREE.BoxGeometry(1,1,1),awningMats=new Map();
+ for(const [type,color] of Object.entries(awningColors)){const items=awningItems.filter(a=>a.type===type);if(items.length)addInstances(items.map(a=>({x:a.x,y:a.y,z:a.z,sx:a.sx,sy:a.sy,sz:a.sz})),awningGeo,mat(color,.72));}
+ if(balconyItems.length){
+  const railItems=[];for(const b of balconyItems){railItems.push({x:b.x,y:b.y,z:b.z,sx:b.sx,sy:b.sy,sz:.1},{x:b.x,y:b.y+.48,z:b.z+b.sz/2,sx:b.sx,sy:.85,sz:.1},{x:b.x,y:b.y+.48,z:b.z-b.sz/2,sx:b.sx,sy:.85,sz:.1});}
+  addInstances(railItems,awningGeo,mat(0x555d63,.55,.55));
+ }
  if(windowPositions.length){
   const geo=new THREE.BoxGeometry(1.22,1.45,.09);
   const inst=new THREE.InstancedMesh(geo,glassMat,windowPositions.length);
@@ -119,7 +131,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  const wheelGeo=new THREE.CylinderGeometry(.43,.43,.28,12);wheelGeo.rotateZ(Math.PI/2);
  const tire=mat(0x101214,.95),rim=mat(0x9ba4aa,.32,.78);
  function vehicle(o){
-  const g=new THREE.Group(),wheels=[],bodyParts=[],bodyMat=mat(o.col?new THREE.Color(o.col[0],o.col[1],o.col[2]):0x3976a8,.34,.35);
+  const g=new THREE.Group(),wheels=[],bodyParts=[],damageParts=[],bodyMat=mat(o.col?new THREE.Color(o.col[0],o.col[1],o.col[2]):0x3976a8,.34,.35);
   const shell=new THREE.Mesh(new THREE.BoxGeometry(2.15,.72,4.35),bodyMat);shell.position.y=.75;shell.castShadow=true;g.add(shell);bodyParts.push(shell);
   const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.82,.72,2.2),glassMat);cabin.position.set(0,1.42,-.22);cabin.castShadow=true;g.add(cabin);bodyParts.push(cabin);
   const roof=new THREE.Mesh(new THREE.BoxGeometry(1.86,.12,2.2),bodyMat);roof.position.set(0,1.82,-.22);g.add(roof);bodyParts.push(roof);
@@ -133,7 +145,12 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   for(const x of [-.72,.72]){const h=new THREE.Mesh(new THREE.BoxGeometry(.38,.18,.08),lamp);h.position.set(x,.88,2.2);g.add(h);const t=new THREE.Mesh(new THREE.BoxGeometry(.38,.18,.08),tail);t.position.set(x,.88,-2.2);g.add(t)}
   if(o.kind==='cop'){const red=new THREE.Mesh(new THREE.BoxGeometry(.55,.16,.2),mat(0xff2020,.25));red.position.set(-.38,1.93,-.2);g.add(red);const blue=new THREE.Mesh(new THREE.BoxGeometry(.55,.16,.2),mat(0x1b4cff,.25));blue.position.set(.38,1.93,-.2);g.add(blue)}
   if(o.kind==='taxi'){const sign=new THREE.Mesh(new THREE.BoxGeometry(.8,.22,.32),mat(0xffe26a));sign.position.set(0,1.96,-.2);g.add(sign)}
-  g.userData.wheels=wheels;g.userData.bodyParts=bodyParts;return g;
+  const dentMat=mat(0x17191b,.94),crackMat=mat(0x3a2523,.9);
+  for(const side of [-1,1]){
+   const dent=new THREE.Mesh(new THREE.BoxGeometry(.08,.34,.95),dentMat);dent.position.set(side*1.09,.78,-.25);dent.visible=false;g.add(dent);damageParts.push(dent);
+   const crack=new THREE.Mesh(new THREE.BoxGeometry(.72,.025,.025),crackMat);crack.position.set(side*.48,1.79,-.22);crack.rotation.z=side*.35;crack.visible=false;g.add(crack);damageParts.push(crack);
+  }
+  g.userData.wheels=wheels;g.userData.bodyParts=bodyParts;g.userData.damageParts=damageParts;return g;
  }
  function person(o){
   const g=new THREE.Group(),shirt=mat(o.shirt?new THREE.Color(...o.shirt):0x247d9c),skin=mat(o.skin?new THREE.Color(...o.skin):0xb77b58),pants=mat(0x252b39);
@@ -149,6 +166,15 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  const markerMat=mat(0xffdc39,.4);
  const rocketGeo=new THREE.CylinderGeometry(.12,.12,.9,8),dropGeo=new THREE.OctahedronGeometry(.38),shotGeo=new THREE.BoxGeometry(.045,.045,1),jobGeo=new THREE.CylinderGeometry(.45,.45,4,12);
  const trans=new THREE.Group();trans.name='transients';scene.add(trans);
+ const rainCount=950,rainPositions=new Float32Array(rainCount*3),rainGeo=new THREE.BufferGeometry();
+ for(let i=0;i<rainCount;i++){rainPositions[i*3]=(Math.random()-.5)*150;rainPositions[i*3+1]=Math.random()*38;rainPositions[i*3+2]=(Math.random()-.5)*150}
+ rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPositions,3));
+ const rainMat=new THREE.PointsMaterial({color:0xa9c8df,size:.12,transparent:true,opacity:.7,depthWrite:false});
+ const rain=new THREE.Points(rainGeo,rainMat);rain.visible=false;scene.add(rain);
+ const puddleGeo=new THREE.CircleGeometry(1,12),puddleMat=new THREE.MeshStandardMaterial({color:0x263b48,roughness:.16,metalness:.32,transparent:true,opacity:.38});
+ const puddles=new THREE.InstancedMesh(puddleGeo,puddleMat,170),puddleDummy=new THREE.Object3D();
+ for(let k=0;k<170;k++){puddleDummy.position.set((Math.random()-.5)*150,.085,(Math.random()-.5)*150);puddleDummy.rotation.x=-Math.PI/2;puddleDummy.scale.set(.7+Math.random()*1.7, .25+Math.random()*.65,1);puddleDummy.updateMatrix();puddles.setMatrixAt(k,puddleDummy.matrix)}
+ puddles.instanceMatrix.needsUpdate=true;puddles.visible=false;scene.add(puddles);
  function renderFrame(state){
   const {player,cars,peds,rockets,drops,shots,sparks,job,time,yaw,daylight,altitude}=state;
   const target=player.car||player,air=altitude>3,car=player.car;
@@ -156,11 +182,17 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   camera.position.set(target.x-Math.sin(yaw)*d,altitude+h,target.z-Math.cos(yaw)*d);
   camera.lookAt(target.x+Math.sin(yaw)*2,altitude*.92+1,target.z+Math.cos(yaw)*2);
   const day=Math.max(.08,daylight);
+  const weatherPhase=(time%210),raining=weatherPhase>132&&weatherPhase<178;
+  asphalt.roughness=raining?.34:.96;asphalt.metalness=raining?.16:0;
+  rain.visible=raining;puddles.visible=raining;
+  if(raining){const pos=rainGeo.attributes.position;for(let i=0;i<rainCount;i++){let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);y-=38/60;if(y<.15){x=target.x+(Math.random()-.5)*150;y=25+Math.random()*15;z=target.z+(Math.random()-.5)*150}pos.setXYZ(i,x,y,z)}pos.needsUpdate=true;rain.position.set(0,0,0)}
   hemi.intensity=.55+day*1.15;sun.intensity=.18+day*2.25;
   const sky=new THREE.Color().setRGB(.018+.60*day,.028+.70*day,.065+.80*day);
   scene.background=sky;scene.fog.color.copy(sky);scene.fog.near=145;scene.fog.far=air?850:560;
   const active=new Set();
-  for(const c of cars){if(Math.abs(c.x-target.x)>115||Math.abs(c.z-target.z)>115)continue;active.add(c);const g=get(c,'car');g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.a;g.rotation.z=clamp((c.steer||0)*Math.abs(c.v||0)*.0018,-.12,.12);g.visible=!c.dead;if(g.userData.wheels)for(const w of g.userData.wheels)w.rotation.x-=((c.v||0)*.018);if(g.userData.bodyParts){const bounce=Math.sin(time*18+c.x+c.z)*Math.min(1,Math.abs(c.v||0)/35)*.025;for(const part of g.userData.bodyParts){if(part.userData.baseY===undefined)part.userData.baseY=part.position.y;part.position.y=part.userData.baseY+bounce}}}
+  for(const c of cars){if(Math.abs(c.x-target.x)>115||Math.abs(c.z-target.z)>115)continue;active.add(c);const g=get(c,'car');g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.a;g.rotation.z=clamp((c.steer||0)*Math.abs(c.v||0)*.0018,-.12,.12);g.visible=!c.dead;
+   if(g.userData.damageParts){const damaged=c.hp<72,severe=c.hp<38;g.userData.damageParts.forEach((part,i)=>part.visible=i%2===0?damaged:severe)}
+   if(g.userData.wheels)for(const w of g.userData.wheels)w.rotation.x-=((c.v||0)*.018);if(g.userData.bodyParts){const bounce=Math.sin(time*18+c.x+c.z)*Math.min(1,Math.abs(c.v||0)/35)*.025;for(const part of g.userData.bodyParts){if(part.userData.baseY===undefined)part.userData.baseY=part.position.y;part.position.y=part.userData.baseY+bounce}}}
   for(const p of peds){if(Math.abs(p.x-target.x)>95||Math.abs(p.z-target.z)>95||p.state==='dead')continue;active.add(p);const g=get(p,'ped');g.position.set(p.x,0,p.z);g.rotation.y=p.a;g.visible=true;const phase=(p.walk||0)*1.8,swing=Math.sin(phase)*.42;if(g.userData.legs)g.userData.legs.forEach((limb,i)=>limb.rotation.x=Math.sin(phase+i*Math.PI)*swing);if(g.userData.arms)g.userData.arms.forEach((limb,i)=>limb.rotation.x=-Math.sin(phase+i*Math.PI)*swing*.75)}
   if(!player.car){active.add(player);const g=get(player,'ped');g.position.set(player.x,0,player.z);g.rotation.y=player.a;g.visible=true}
   if(!player.car){const g=dynamic.get(player),phase=(player.walk||0)*1.8;if(g&&g.userData.legs)g.userData.legs.forEach((limb,i)=>limb.rotation.x=Math.sin(phase+i*Math.PI)*.22);if(g&&g.userData.arms)g.userData.arms.forEach((limb,i)=>limb.rotation.x=-Math.sin(phase+i*Math.PI)*.16)}

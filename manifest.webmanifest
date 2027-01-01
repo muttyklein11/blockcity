@@ -1,0 +1,11 @@
+{
+  "name": "Block City Heat",
+  "short_name": "Block City",
+  "description": "Offline-capable open-world city game",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020"
+}

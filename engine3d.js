@@ -88,11 +88,6 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   addInstances(paths,bodyGeo,pathMat);
   const pondMat=new THREE.MeshStandardMaterial({color:0x397f9c,roughness:.2,metalness:.18});
   const pond=new THREE.Mesh(new THREE.CircleGeometry(1,40),pondMat);pond.rotation.x=-Math.PI/2;pond.position.set(13.5*S,.27,13.5*S);pond.scale.set(17,10,1);city.add(pond);
-  const parkTrees=[];for(let x=12*S+12;x<16*S-10;x+=24)for(let z=11*S+12;z<17*S-10;z+=28){if(Math.hypot(x-13.5*S,(z-13.5*S)*1.1)>27)parkTrees.push([x,z]);}
-  const pt=new THREE.InstancedMesh(new THREE.CylinderGeometry(.2,.28,2.8,7),trunkMat,parkTrees.length);
-  const pc=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.2,1),leafMats[1],parkTrees.length);
-  parkTrees.forEach(([x,z],i)=>{dummy.position.set(x,1.4,z);dummy.updateMatrix();pt.setMatrixAt(i,dummy.matrix);dummy.position.set(x,3.7,z);dummy.scale.set(1,1.15,1);dummy.updateMatrix();pc.setMatrixAt(i,dummy.matrix);});
-  pt.instanceMatrix.needsUpdate=true;pc.instanceMatrix.needsUpdate=true;city.add(pt,pc);
  }
  // NYC-style suspension bridge landmark on the Brooklyn waterfront.
  const bridge=new THREE.Group();city.add(bridge);
@@ -139,6 +134,11 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   dummy.position.set(x,3.1,z);dummy.scale.set(1,1.25,1);dummy.updateMatrix();crownInst.setMatrixAt(i,dummy.matrix);
  });
  trunkInst.instanceMatrix.needsUpdate=true;crownInst.instanceMatrix.needsUpdate=true;trunkInst.castShadow=true;crownInst.castShadow=true;city.add(trunkInst,crownInst);
+ const parkTrees=[];for(let x=12*S+12;x<16*S-10;x+=24)for(let z=11*S+12;z<17*S-10;z+=28){if(Math.hypot(x-13.5*S,(z-13.5*S)*1.1)>27)parkTrees.push([x,z]);}
+ const pt=new THREE.InstancedMesh(new THREE.CylinderGeometry(.2,.28,2.8,7),trunkMat,parkTrees.length);
+ const pc=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.2,1),leafMats[1],parkTrees.length);
+ parkTrees.forEach(([x,z],i)=>{dummy.position.set(x,1.4,z);dummy.updateMatrix();pt.setMatrixAt(i,dummy.matrix);dummy.position.set(x,3.7,z);dummy.scale.set(1,1.15,1);dummy.updateMatrix();pc.setMatrixAt(i,dummy.matrix);});
+ pt.instanceMatrix.needsUpdate=true;pc.instanceMatrix.needsUpdate=true;city.add(pt,pc);
 
  // Street furniture and signalized intersections.
  const lampPoleGeo=new THREE.CylinderGeometry(.09,.13,7.2,7),lampArmGeo=new THREE.BoxGeometry(1.45,.12,.14),lampHeadGeo=new THREE.BoxGeometry(.62,.16,.34);

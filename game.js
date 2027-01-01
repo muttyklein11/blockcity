@@ -88,7 +88,7 @@ function buildWorld(){
   const park=!special[i+','+j]&&(i*7+j*3)%9===4;
   if(park){addBox(g,cx,.09,cz,w-6,.04,w-6,[.3,.62,.3]);addBox(g,cx,.13,cz,w-6,.02,3,[.75,.68,.5]);
    for(let k=0;k<14;k++){const tx=x0+R(5,w-5),tz=z0+R(5,w-5);if(Math.abs(tz-cz)<3)continue;
-    addBox(low,tx,1.2,tz,.6,2.4,.6,[.4,.26,.15]);addBox(low,tx,3.2,tz,2.8,2,2.8,[.18,R(.4,.55),.22]);addBox(low,tx,4.5,tz,1.6,1,1.6,[.22,.55,.25]);addCol(tx,tz,.7,.7)}
+    addBox(low,tx,1.2,tz,.6,2.4,.6,[.4,.26,.15]);addBox(low,tx,2.8,tz,3.2,2.1,3.2,[.16,R(.34,.48),.18]);addBox(low,tx,4.2,tz,2.6,2,2.6,[.18,R(.4,.55),.22]);addBox(low,tx,5.5,tz,1.7,1.5,1.7,[.22,.55,.25]);addBox(low,tx,6.35,tz,.8,.9,.8,[.25,.58,.27]);addCol(tx,tz,.7,.7)}
    continue}
   for(let q=0;q<4;q++){
    const bx=x0+(q%2?29.5:10.5),bz=z0+(q>1?29.5:10.5),type=(special[i+','+j]||[])[q]||'home';
@@ -493,7 +493,7 @@ function drawBike(c){const b=(ox,oy,oz,sx,sy,sz,col)=>box(c.x,0,c.z,c.a,ox,oy,oz
 function drawCar(c){
  if(flies(c))return drawAir(c);if(c.kind==='bike')return drawBike(c);
  const b=(ox,oy,oz,sx,sy,sz,col)=>box(c.x,0,c.z,c.a,ox,oy,oz,sx,sy,sz,col);
- const blk=[.045,.05,.06],glass=[.12,.25,.34],trim=[.16,.17,.18],body=c.col;
+ const blk=[.045,.05,.06],glass=[.12,.25,.34],trim=[.16,.17,.18],body=c.col;const night=1-(.5+.5*Math.sin(time*.012-Math.PI/2));
  const moving=c.driver==='player'||c.driver==='ai',braking=moving&&Math.abs(c.v)>1&&input.run&&c.driver==='player';
  b(0,.68,0,2.18,.62,4.55,body);b(0,.96,-.05,2.08,.25,3.75,body);
  b(0,1.35,-.38,1.9,.65,2.25,glass);b(0,1.69,-.38,1.98,.13,2.15,body);
@@ -508,8 +508,8 @@ function drawCar(c){
   b(x*1.05,1.34,-1.48,.08,.55,.72,glass);
   b(x*1.12,1.02,1.35,.28,.18,.28,body);
   b(x*1.12,1.12,1.48,.32,.13,.25,glass);
-  b(x,.84,2.32,.52,.22,.07,[1,.91,.62]);
-  b(x,.83,-2.32,.48,.22,.07,braking?[1,.03,.01]:[.65,.04,.025]);
+  b(x,.84,2.32,.52,.22,.07,[1,.91,.62]);b(x,.84,2.39,.24,.12,.04,night>.48?[1,.98,.72]:[.72,.68,.48]);
+  b(x,.83,-2.32,.48,.22,.07,braking?[1,.03,.01]:[.65,.04,.025]);b(x,.83,-2.4,.22,.1,.04,braking?[1,.04,.015]:[.38,.025,.02]);
  }
  b(0,.88,2.34,.8,.18,.08,trim);b(0,.88,-2.34,.8,.18,.08,trim);
  b(0,1.95,-.35,.18,.08,.18,trim);
@@ -587,4 +587,4 @@ document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspe
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 /* revision tag: bump on every upload */
-{const v=document.createElement('div');v.textContent='REV 7 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}
+{const v=document.createElement('div');v.textContent='REV 8 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}

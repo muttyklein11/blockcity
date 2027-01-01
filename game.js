@@ -52,10 +52,12 @@ function buildWorld(){
   '7,2':['hosp','food','gun','bank'],'2,7':['cop','job','club','food'],'7,7':['bank','gun','hosp','food'],'4,5':['food','home','job','home'],'8,0':['club','gun','home','food']};
  for(let i=0;i<N;i++)for(let j=0;j<N;j++){
   const x0=i*S+H,z0=j*S+H,w=S-W,cx=x0+w/2,cz=z0+w/2;if(isAir(i,j))continue;
-  const g=part(cx,cz),low=g;blocks.push({x0,z0,w});
+  const centralPark=i>=12&&i<=15&&j>=11&&j<=16;
+  const g=part(cx,cz),low=g;blocks.push({x0,z0,w,park:centralPark});
   addBox(g,cx,.02,cz,w,.1,w,walk);
   const pad=i===PAD.i&&j===PAD.j;
   if(pad){addBox(g,cx,.09,cz,26,.04,26,[.3,.3,.33]);addBox(g,cx,.12,cz,2,.02,14,white);addBox(g,cx-5,.12,cz,2,.02,14,white);addBox(g,cx+5,.12,cz,2,.02,14,white);addBox(g,cx,.13,cz,10,.02,2,white);continue}
+  if(centralPark){addBox(g,cx,.09,cz,w-5,.05,w-5,[.18,.43,.22]);addBox(g,cx,.13,cz,3,.03,w-7,[.72,.65,.49]);addBox(g,cx,.14,cz,w-7,.03,3,[.72,.65,.49]);continue}
   if(!special[i+','+j]&&(i+2*j)%6===1)special[i+','+j]=[['gun','food','home','home'],['hosp','home','cop','food'],['club','bank','food','home'],['job','home','gun','home']][i%4];
   const park=!special[i+','+j]&&(i*7+j*3)%9===4;
   if(park){addBox(g,cx,.09,cz,w-6,.04,w-6,[.3,.62,.3]);addBox(g,cx,.13,cz,w-6,.02,3,[.75,.68,.5]);
@@ -75,7 +77,10 @@ function buildWorld(){
  base=mesh(bg);chunks=[...parts.values()].map(c=>({x:c.x,z:c.z,mesh:mesh(c.v)}));
 }
 function building(g,low,x,z,w,d,face,type){
- const col=TYPES[type][1]||pick(WALLS),T=.5,HH=3.2,door=3.4,h=type==='home'?R(7,22):type==='bank'?11:7.5;
+ const col=TYPES[type][1]||pick(WALLS),T=.5,HH=3.2,door=3.4;
+ const gx=Math.floor(x/S),gz=Math.floor(z/S);
+ const district=(gx>=12&&gx<=16&&gz>=6&&gz<=10)?'midtown':(gx>=11&&gx<=16&&gz>=18&&gz<=23)?'financial':(gx>=17&&gz>=8&&gz<=22)?'brooklyn':(gx>=18&&gz<=7)?'queens':'outer';
+ const h=district==='midtown'?R(30,82):district==='financial'?R(24,58):district==='brooklyn'?(type==='home'?R(8,18):R(12,25)):district==='queens'?(type==='home'?R(7,16):R(10,23)):(type==='home'?R(7,22):type==='bank'?11:7.5);
  const front=z+face*(d/2-T/2),back=z-face*(d/2-T/2),side=(w-door)/2;
  const wall=(px,pz,sx,sz,c)=>{addBox(low,px,HH/2,pz,sx,HH,sz,c);addCol(px,pz,sx,sz)};
  addBox(g,x,.1,z,w,.08,d,type==='hosp'?[.75,.85,.85]:type==='club'?[.18,.12,.25]:[.55,.42,.3]);
@@ -98,7 +103,7 @@ function building(g,low,x,z,w,d,face,type){
  addBox(up,x,HH+(h-HH)/2,z,w,h-HH,d,col);addBox(up,x,h+.2,z,w+.4,.4,d+.4,dark);
  for(let y=5;y<h-1;y+=3){for(let k=-w/2+2;k<w/2-1;k+=3){const c=Math.random()<.3?[1,.92,.55]:[.25,.38,.55];addBox(up,x+k,y,z+d/2,1.4,1.6,.08,c);addBox(up,x+k,y,z-d/2,1.4,1.6,.08,c)}}
  addBox(up,x,HH+.35,z+face*(d/2+.5),door+2,.3,1.2,dark);
- buildings.push({x,z,w,d,h,face,type,name:TYPES[type][0],mesh:mesh(up),doorz:z+face*d/2});
+ buildings.push({x,z,w,d,h,face,type,district,name:TYPES[type][0],mesh:mesh(up),doorz:z+face*d/2});
 }
 function white(){return[.93,.93,.96]}
 const inside=o=>buildings.find(b=>Math.abs(o.x-b.x)<b.w/2&&Math.abs(o.z-b.z)<b.d/2);
@@ -544,4 +549,4 @@ document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspe
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 /* revision tag: bump on every upload */
-{const v=document.createElement('div');v.textContent='REV 17 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}
+{const v=document.createElement('div');v.textContent='REV 19 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}

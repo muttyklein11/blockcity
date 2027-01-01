@@ -47,11 +47,12 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  }
  dashes.count=di;dashes.instanceMatrix.needsUpdate=true;city.add(dashes);
  const bodyGeo=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.BoxGeometry(1,1,1);
- const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[];
+ const bodyGroups=new Map(),landmarkBuildings=[],roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[];
  const windowPositions=[];
  const typeColors={gun:0x9a5a43,food:0xb8874c,hosp:0xbacbd0,bank:0x8c887d,job:0x527b78,cop:0x52637d,club:0x54405f,home:0x777d88};
  const glassMat=mat(0x29465d,.24,.32),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
  for(const b of buildings){
+  if(b.landmark){landmarkBuildings.push(b);continue;}
   const groupKey=b.type+':'+(b.district||'outer');
   if(!bodyGroups.has(groupKey))bodyGroups.set(groupKey,[]);
   bodyGroups.get(groupKey).push(b);
@@ -69,6 +70,39 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
    const y=2.1+floor*3.0;
    for(let x=-b.w/2+1.7;x<b.w/2-1;x+=3.05)windowPositions.push([b.x+x,y,b.z+b.d/2+.035],[b.x+x,y,b.z-b.d/2-.035]);
    for(let z=-b.d/2+1.7;z<b.d/2-1;z+=3.05)windowPositions.push([b.x+b.w/2+.035,y,b.z+z],[b.x-b.w/2-.035,y,b.z+z]);
+  }
+ }
+
+ // Recognizable NYC skyline landmarks, placed on reserved building footprints.
+ const landmarkStone=mat(0x9a9b98,.78,.12),landmarkDark=mat(0x333b43,.55,.42),landmarkGlass=mat(0x47718a,.22,.42),libertyGreen=mat(0x4d8877,.62,.18),gold=mat(0xb89b61,.48,.65);
+ function landmarkBox(parent,x,y,z,sx,sy,sz,material){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+ for(const b of landmarkBuildings){
+  const group=new THREE.Group();group.position.set(b.x,0,b.z);city.add(group);
+  if(b.landmark==='empire'){
+   landmarkBox(group,0,9,0,b.w,b.h*.32,b.d,landmarkStone);
+   landmarkBox(group,0,b.h*.48,0,b.w*.72,b.h*.25,b.d*.72,landmarkStone);
+   landmarkBox(group,0,b.h*.72,0,b.w*.48,b.h*.2,b.d*.48,landmarkStone);
+   landmarkBox(group,0,b.h*.86,0,b.w*.25,b.h*.12,b.d*.25,landmarkStone);
+   const spire=new THREE.Mesh(new THREE.ConeGeometry(.85,24,8),gold);spire.position.y=b.h+12;group.add(spire);
+   for(let y=5;y<b.h*.78;y+=5){const band=landmarkBox(group,0,y,0,b.w*.9,.16,b.d*.9,landmarkDark);band.material=landmarkStone;}
+  }else if(b.landmark==='one-world'){
+   const base=landmarkBox(group,0,b.h*.43,0,b.w*.9,b.h*.86,b.d*.9,landmarkGlass);
+   base.scale.x=.82;base.scale.z=.82;
+   const taper=new THREE.Mesh(new THREE.CylinderGeometry(b.w*.43,b.w*.46,b.h*.24,8),landmarkGlass);taper.position.y=b.h*.86;group.add(taper);
+   const spire=new THREE.Mesh(new THREE.CylinderGeometry(.18,.8,34,8),landmarkDark);spire.position.y=b.h+18;group.add(spire);
+   for(let y=8;y<b.h*.78;y+=6)landmarkBox(group,0,y,0,b.w*.88,.12,b.d*.88,landmarkDark);
+  }else if(b.landmark==='liberty'){
+   const pedestal=landmarkBox(group,0,7,0,b.w*.9,14,b.d*.9,landmarkStone);
+   const body=new THREE.Mesh(new THREE.CylinderGeometry(2.8,4.2,19,10),libertyGreen);body.position.y=24;group.add(body);
+   const head=new THREE.Mesh(new THREE.SphereGeometry(3.1,12,10),libertyGreen);head.position.set(0,36,0);group.add(head);
+   const crown=new THREE.Mesh(new THREE.ConeGeometry(2.6,5,7),libertyGreen);crown.position.set(0,40,0);group.add(crown);
+   const arm=new THREE.Mesh(new THREE.CylinderGeometry(.65,.9,18,8),libertyGreen);arm.position.set(5,34,0);arm.rotation.z=-.35;group.add(arm);
+   const torch=new THREE.Mesh(new THREE.SphereGeometry(1.5,10,8),gold);torch.position.set(8,43,0);group.add(torch);
+  }else if(b.landmark==='unisphere'){
+   const ringMat=mat(0xaeb9bd,.32,.82);
+   for(let k=0;k<3;k++){const ring=new THREE.Mesh(new THREE.TorusGeometry(10+k*1.2,.18,8,64),ringMat);ring.rotation.x=Math.PI/2;ring.rotation.y=k*.65;ring.position.y=15;group.add(ring)}
+   const globe=new THREE.Mesh(new THREE.SphereGeometry(8,20,14),landmarkDark);globe.position.y=15;group.add(globe);
+   const axis=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,29,8),ringMat);axis.position.y=15;group.add(axis);
   }
  }
  const dummy=new THREE.Object3D();

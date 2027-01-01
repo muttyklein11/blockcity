@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 // Renderer-local math helper; ES modules do not share game.js top-level bindings.
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 
-export function createBlockCityRenderer({canvas,buildings,blocks,cityWays}){
+export function createBlockCityRenderer({canvas,buildings,blocks,cityWays,helipad}){
  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.0));
  renderer.shadowMap.enabled=true;
@@ -212,6 +212,17 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays}){
    sign(t.axis,t.a,t.v,7.2,t.name);
   }
  }
+ if(helipad){
+  const pad=new THREE.Mesh(new THREE.BoxGeometry(26,.12,26),mat(0x454b50,.94));
+  pad.position.set(helipad.x,.12,helipad.z);pad.receiveShadow=true;city.add(pad);
+  const paint=mat(0xe6dfb9,.9);
+  for(const dx of [-4.5,4.5]){
+   const bar=new THREE.Mesh(new THREE.BoxGeometry(1.2,.025,12),paint);
+   bar.position.set(helipad.x+dx,.195,helipad.z);city.add(bar);
+  }
+  const bar=new THREE.Mesh(new THREE.BoxGeometry(9,.025,1.2),paint);
+  bar.position.set(helipad.x,.196,helipad.z);city.add(bar);
+ }
  const bodyGeo=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.BoxGeometry(1,1,1);
  const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[],landmarkItems=[];
  const windowPositions=[];
@@ -355,7 +366,37 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays}){
  const dynamic=new Map();
  const wheelGeo=new THREE.CylinderGeometry(.43,.43,.28,12);wheelGeo.rotateZ(Math.PI/2);
  const tire=mat(0x101214,.95),rim=mat(0x9ba4aa,.32,.78);
+ // Civilian helicopter with a glazed cabin, skids and animated rotors.
+ function helicopter(o){
+  const g=new THREE.Group(),body=mat(0xd6b34a,.48,.22),trim=mat(0x29343b,.6,.35);
+  const glass=mat(0x31566a,.2,.38);
+  const part=(geometry,material,x,y,z)=>{
+   const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;g.add(m);return m;
+  };
+  const hull=part(new THREE.SphereGeometry(1,20,12),body,0,1.6,.15);hull.scale.set(1.12,1.04,2.05);
+  const canopy=part(new THREE.SphereGeometry(1,20,12),glass,0,1.85,1.05);canopy.scale.set(1.04,.83,1.25);
+  const boom=part(new THREE.CylinderGeometry(.18,.48,3.5,10),body,0,1.85,-2.65);boom.rotation.x=Math.PI/2;
+  part(new THREE.BoxGeometry(.15,1.3,.65),body,0,2.18,-4.32);
+  part(new THREE.BoxGeometry(1.65,.12,.55),body,0,1.93,-3.75);
+  part(new THREE.CylinderGeometry(.13,.18,.55,8),trim,0,2.73,.05);
+  for(const x of [-.95,.95]){
+   const skid=part(new THREE.CylinderGeometry(.09,.09,3.55,8),trim,x,.18,.1);skid.rotation.x=Math.PI/2;
+   for(const z of [-.95,1.05])part(new THREE.CylinderGeometry(.07,.07,.7,8),trim,x,.52,z);
+  }
+  const rotor=new THREE.Group();rotor.position.set(0,3.02,.05);g.add(rotor);
+  for(let i=0;i<2;i++){
+   const blade=new THREE.Mesh(new THREE.BoxGeometry(8.8,.055,.27),trim);
+   blade.rotation.y=i*Math.PI/2;blade.castShadow=true;rotor.add(blade);
+  }
+  const tail=new THREE.Group();tail.position.set(.22,2.14,-4.27);g.add(tail);
+  for(let i=0;i<2;i++){
+   const blade=new THREE.Mesh(new THREE.BoxGeometry(.07,1.5,.16),trim);
+   blade.rotation.x=i*Math.PI/2;tail.add(blade);
+  }
+  g.userData.mainRotor=rotor;g.userData.tailRotor=tail;return g;
+ }
  function vehicle(o){
+  if(o.kind==='heli')return helicopter(o);
   const g=new THREE.Group(),wheels=[],bodyParts=[],damageParts=[],bodyMat=mat(o.col?new THREE.Color(o.col[0],o.col[1],o.col[2]):0x3976a8,.34,.35);
   const shell=new THREE.Mesh(new THREE.BoxGeometry(2.15,.72,4.35),bodyMat);shell.position.y=.75;shell.castShadow=true;g.add(shell);bodyParts.push(shell);
   const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.82,.72,2.2),glassMat);cabin.position.set(0,1.42,-.22);cabin.castShadow=true;g.add(cabin);bodyParts.push(cabin);
@@ -426,6 +467,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays}){
   scene.background=sky;scene.fog.color.copy(sky);scene.fog.near=145;scene.fog.far=air?850:560;
   const active=new Set();
   for(const c of cars){if(Math.abs(c.x-target.x)>115||Math.abs(c.z-target.z)>115)continue;active.add(c);const g=get(c,'car');g.position.set(c.x,(c.y||0)+((c.y||0)<=0?cityWays.elevation(c.x,c.z):0),c.z);g.rotation.y=c.a;g.rotation.z=clamp((c.steer||0)*Math.abs(c.v||0)*.0018,-.12,.12);g.visible=!c.dead;
+   if(g.userData.mainRotor){const spin=c.spin||time*.6;g.userData.mainRotor.rotation.y=spin;g.userData.tailRotor.rotation.x=spin*3.5}
    if(g.userData.damageParts){const damaged=c.hp<72,severe=c.hp<38;g.userData.damageParts.forEach((part,i)=>part.visible=i%2===0?damaged:severe)}
    if(g.userData.wheels)for(const w of g.userData.wheels)w.rotation.x-=((c.v||0)*.018);if(g.userData.bodyParts){const bounce=Math.sin(time*18+c.x+c.z)*Math.min(1,Math.abs(c.v||0)/35)*.025;for(const part of g.userData.bodyParts){if(part.userData.baseY===undefined)part.userData.baseY=part.position.y;part.position.y=part.userData.baseY+bounce}}}
   for(const p of peds){if(Math.abs(p.x-target.x)>95||Math.abs(p.z-target.z)>95||p.state==='dead')continue;active.add(p);const g=get(p,'ped');g.position.set(p.x,cityWays.elevation(p.x,p.z),p.z);g.rotation.y=p.a;g.visible=true;const phase=(p.walk||0)*1.8,swing=Math.sin(phase)*.42;if(g.userData.legs)g.userData.legs.forEach((limb,i)=>limb.rotation.x=Math.sin(phase+i*Math.PI)*swing);if(g.userData.arms)g.userData.arms.forEach((limb,i)=>limb.rotation.x=-Math.sin(phase+i*Math.PI)*swing*.75)}

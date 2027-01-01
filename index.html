@@ -41,8 +41,8 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}#gl,#l
 <div id="loadError"><div><h2>Block City Heat couldn't start</h2><p id="loadErrorText">The game file couldn't be loaded. Connect to the internet and try again.</p><button onclick="location.reload()">TRY AGAIN</button></div></div>
 <script>
 (function(){
- const local='./game.js?rev=14';
- const remote='https://muttyklein11.github.io/blockcity/game.js?rev=14';
+ const local='./game.js?rev=15';
+ const remote='https://muttyklein11.github.io/blockcity/game.js?rev=15';
  let settled=false, active=null, timer=0;
  function showError(message){
   const panel=document.getElementById('loadError');
@@ -57,7 +57,7 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;display:block}#gl,#l
   active=script;
   script.src=src;
   script.onload=()=>{if(settled)return;settled=true;clearTimeout(timer);window.BUILTIN=!!isLocal;};
-  script.onerror=()=>{if(settled)return;if(isLocal)load(remote,false);else showError('Neither the saved game file nor the online update could be loaded. Please reconnect and tap Try Again.');};
+  script.onerror=(event)=>{if(settled)return;const detail='Failed to load '+src+(event&&event.message?': '+event.message:' (module script or one of its imports failed).');if(isLocal){localFailure=detail;load(remote,false)}else showError('REV16 startup diagnostics: '+detail+(localFailure?' Local APK failure: '+localFailure:''));};
   document.body.appendChild(script);
  }
  load(local,true);

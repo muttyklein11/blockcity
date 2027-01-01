@@ -80,6 +80,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  const typeColors={gun:0x9a5a43,food:0xb8874c,hosp:0xbacbd0,bank:0x8c887d,job:0x527b78,cop:0x52637d,club:0x54405f,home:0x777d88};
  const glassMat=mat(0x29465d,.24,.32),windowMat=mat(0xffffff,.27,.3),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
  for(const b of buildings){
+  if(b.footprint)continue;
   if(!bodyGroups.has(b.type))bodyGroups.set(b.type,[]);
   bodyGroups.get(b.type).push(b);
   if(b.landmark)landmarkItems.push(b);
@@ -112,6 +113,26 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   addInstances(items.map(b=>({x:b.x,y:b.h/2,z:b.z,sx:b.w,sy:b.h,sz:b.d})),bodyGeo,facade);
  }
  addInstances(roofItems,roofGeo,roofMat);addInstances(doorItems,bodyGeo,doorMat);
+ // Extrude the sampled NYC outlines. Wall UVs are measured in world units.
+ const facadeCanvas=document.createElement('canvas');facadeCanvas.width=128;facadeCanvas.height=128;
+ const fx=facadeCanvas.getContext('2d');fx.fillStyle='#78695e';fx.fillRect(0,0,128,128);
+ for(let y=0;y<4;y++)for(let x=0;x<4;x++){
+  fx.fillStyle='#a19486';fx.fillRect(x*32+5,y*32+4,23,25);
+  fx.fillStyle=(x*7+y*3)%5===0?'#a49168':'#344b5b';fx.fillRect(x*32+7,y*32+6,19,20);
+  fx.fillStyle='#73808a';fx.fillRect(x*32+16,y*32+6,1,20);
+ }
+ const wallTexture=new THREE.CanvasTexture(facadeCanvas);wallTexture.colorSpace=THREE.SRGBColorSpace;
+ wallTexture.wrapS=wallTexture.wrapT=THREE.RepeatWrapping;wallTexture.repeat.set(1/10,1/12);wallTexture.anisotropy=4;
+ const pilotWall=mat(0xffffff,.78,.08,wallTexture);
+ for(const b of buildings){
+  if(!b.footprint)continue;
+  const shape=new THREE.Shape();
+  b.footprint.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+  const geometry=new THREE.ExtrudeGeometry(shape,{depth:b.h,bevelEnabled:false});
+  geometry.rotateX(-Math.PI/2);
+  const mesh=new THREE.Mesh(geometry,[roofMat,pilotWall]);mesh.position.y=.1;
+  mesh.castShadow=true;mesh.receiveShadow=true;city.add(mesh);
+ }
  // Original, hand-built skyline silhouettes for the NYC-inspired landmark blocks.
  const stone=mat(0xaaa69b,.72,.18),steel=mat(0x8e9ba6,.34,.72),spire=mat(0x6d7881,.3,.8);
  for(const b of landmarkItems){

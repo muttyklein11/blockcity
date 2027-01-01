@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 // Renderer-local math helper; ES modules do not share game.js top-level bindings.
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 
-export function createBlockCityRenderer({canvas,buildings,blocks,cityWays,helipad}){
+export function createBlockCityRenderer({canvas,buildings,blocks,cityWays,helipad,liberty}){
  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.0));
  renderer.shadowMap.enabled=true;
@@ -222,6 +222,33 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays,helipa
   }
   const bar=new THREE.Mesh(new THREE.BoxGeometry(9,.025,1.2),paint);
   bar.position.set(helipad.x,.196,helipad.z);city.add(bar);
+ }
+ // Liberty Island and the Statue of Liberty in New York Harbor.
+ if(liberty){
+  const granite=mat(0x927f69,.94),lawn=mat(0x567d46,1),copper=mat(0x62a88e,.72,.2);
+  const gold=new THREE.MeshStandardMaterial({color:0xffbd48,emissive:0xf48b22,emissiveIntensity:1.2});
+  const piece=(geo,material,x,y,z)=>{
+   const m=new THREE.Mesh(geo,material);m.position.set(liberty.x+x,y,liberty.z+z);
+   m.castShadow=true;m.receiveShadow=true;city.add(m);return m;
+  };
+  const island=piece(new THREE.CylinderGeometry(1,1,.65,24),granite,0,-.12,0);island.scale.set(13,1,14);
+  const turf=piece(new THREE.CylinderGeometry(1,1,.12,24),lawn,0,.25,0);turf.scale.set(11.8,1,12.8);
+  piece(new THREE.BoxGeometry(8,.55,8),granite,0,.55,0);
+  piece(new THREE.BoxGeometry(6,3.8,6),granite,0,2.65,0);
+  piece(new THREE.BoxGeometry(6.6,.45,6.6),granite,0,4.65,0);
+  piece(new THREE.CylinderGeometry(.95,2,5.8,12),copper,0,7.75,0);
+  piece(new THREE.SphereGeometry(1,12,8),copper,0,10.7,0).scale.set(1.4,.8,.85);
+  piece(new THREE.CylinderGeometry(.6,.72,1.45,12),copper,0,11.95,.05);
+  piece(new THREE.CylinderGeometry(.88,.75,.35,12),copper,0,12.65,.05);
+  for(let k=0;k<7;k++){
+   const a=k*Math.PI*2/7;
+   const spike=piece(new THREE.ConeGeometry(.16,1.25,6),copper,Math.sin(a)*.84,13.02,Math.cos(a)*.84+.05);
+   spike.rotation.z=-Math.sin(a)*.75;spike.rotation.x=Math.cos(a)*.75;
+  }
+  const arm=piece(new THREE.CylinderGeometry(.26,.36,3.6,10),copper,-1.34,12.1,0);arm.rotation.z=.35;
+  piece(new THREE.CylinderGeometry(.2,.36,.9,10),copper,-1.95,14.05,0);
+  piece(new THREE.SphereGeometry(.42,10,8),gold,-1.95,14.7,0);
+  const left=piece(new THREE.CylinderGeometry(.28,.38,2.2,10),copper,1.17,10,0);left.rotation.z=-.25;
  }
  const bodyGeo=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.BoxGeometry(1,1,1);
  const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[],landmarkItems=[];

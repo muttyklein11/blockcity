@@ -1,4 +1,5 @@
 name: Build Android APK
+# REV20 includes the corrected district HUD and validated game scripts.
 on:
   push:
     branches: [main]

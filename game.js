@@ -49,7 +49,23 @@ const CITY_WAYS=(()=>{
  }
  return {channels,cuts,water,crossings,rect,contains,tunnelAt,elevation,roadOpen};
 })();
-
+const LIBERTY={x:3.5*S,z:(22*S+23*S)/2};
+const LANDMARKS=[
+ {name:'Statue of Liberty',...LIBERTY},
+ ...CITY_WAYS.crossings.map(t=>({name:t.name,x:t.axis==='x'?(t.a+t.b)/2:t.v,z:t.axis==='x'?t.v:(t.a+t.b)/2})),
+ ...CITY_WAYS.channels.map(c=>({name:c.name+' waterfront',x:c.axis==='x'?c.a-10:(c.lo+c.hi)/2,z:c.axis==='x'?(c.lo+c.hi)/2:c.a-10}))
+];
+let selectedLandmark=0;
+const landmarkSelect=$('landmarkSelect');
+for(const l of LANDMARKS){const option=document.createElement('option');option.textContent=l.name;landmarkSelect.appendChild(option)}
+landmarkSelect.addEventListener('change',()=>{selectedLandmark=landmarkSelect.selectedIndex});
+function updateLandmarkNav(p){
+ const l=LANDMARKS[selectedLandmark],dx=l.x-p.x,dz=l.z-p.z,d=Math.hypot(dx,dz);
+ const dirs=['N','NE','E','SE','S','SW','W','NW'];
+ const bearing=dirs[(Math.round(Math.atan2(dx,-dz)/(Math.PI/4))+8)%8];
+ const label=d<10?'Here':bearing+' • '+Math.round(d)+' m';
+ const el=$('landmarkDistance');if(el.textContent!==label)el.textContent=label;
+}
 
 /* ---------- Three.js renderer integration ---------- */
 const cv=$('three'),lab=$('lab'),lx=lab.getContext('2d');
@@ -653,6 +669,7 @@ function hud(){
  $('money').textContent='$'+player.money;
  $('hp').textContent='♥ '+Math.ceil(Math.max(0,player.hp))+(player.armor>0?'  ⛨ '+Math.ceil(player.armor):'');
  $('district').textContent=districtAt(Math.floor(player.x/S),Math.floor(player.z/S));
+ updateLandmarkNav(player.car||player);
  $('gun').textContent=flies(player.car)?'MISSILES  ▲ '+Math.round(player.car.y||0)+'m':GUNS[player.gun].n+(player.gun?' '+player.ammo[player.gun]:'');
  $('stars').textContent=wanted?'★'.repeat(wanted):'';
  $('job').textContent=job?job.text+(isFinite(job.left)?' ('+Math.ceil(job.left)+'s)':''):'';
@@ -667,6 +684,8 @@ function minimap(me){const k=1.7;mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#455
  mc.fillStyle='#667';for(const b of buildings)if(close(b.x,b.z))mc.fillRect(b.x-b.w/2,b.z-b.d/2,b.w,b.d);
  const mark=(o,t,c,clampIt)=>{let dx=o.x-me.x,dz=o.z-me.z,d=Math.hypot(dx,dz);if(d>62){if(!clampIt)return;dx*=62/d;dz*=62/d}
   mc.save();mc.translate(me.x+dx,me.z+dz);mc.rotate(-yaw-Math.PI);mc.fillStyle='#000c';mc.beginPath();mc.arc(0,0,5,0,7);mc.fill();mc.fillStyle=c;mc.font='bold 8px sans-serif';mc.textAlign='center';mc.fillText(t,0,3);mc.restore()};
+ mc.fillStyle='#8b9d68';mc.beginPath();mc.ellipse(LIBERTY.x,LIBERTY.z,12,13,0,0,Math.PI*2);mc.fill();
+ const dest=LANDMARKS[selectedLandmark];mark(dest,'◆','#6ff',true);
  for(const b of buildings)if(ICON[b.type])mark(b,ICON[b.type][0],ICON[b.type][1]);
  if(story<STORY.length&&!(job&&job.story))mark(sal,'★','#fc3',true);
  for(const p of peds)if(p.state!=='dead'&&(p.kind==='cop'&&wanted||p.job)){mc.fillStyle=p.job?'#f22':'#36f';mc.fillRect(p.x-2,p.z-2,4,4)}
@@ -676,7 +695,7 @@ function minimap(me){const k=1.7;mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#455
  mc.setTransform(1,0,0,1,120,120);mc.rotate(-angDiff(player.a,yaw));mc.fillStyle='#fff';mc.beginPath();mc.moveTo(0,-10);mc.lineTo(7,8);mc.lineTo(-7,8);mc.fill()}
 
 buildWorld();{const a=[];addBox(a,0,0,0,1,1,1,[1,1,1]);cube=mesh(a)}populate();
-const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks,cityWays:CITY_WAYS,helipad:{x:PAD.i*S+H+20,z:PAD.j*S+H+20}});
+const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks,cityWays:CITY_WAYS,liberty:LIBERTY,helipad:{x:PAD.i*S+H+20,z:PAD.j*S+H+20}});
 let last=performance.now();
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}

@@ -7,8 +7,8 @@ android {
         applicationId 'com.blockcityheat'
         minSdk 23
         targetSdk 35
-        versionCode 19
-        versionName 'REV19'
+        versionCode 20
+        versionName 'REV20'
     }
 }
 

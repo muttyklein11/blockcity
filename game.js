@@ -54,6 +54,19 @@ const WALLS=[[.72,.42,.32],[.6,.62,.66],[.8,.7,.52],[.45,.55,.7],[.68,.52,.62],[
 let base,chunks=[];
 const AIR={i0:10,i1:14,j0:1,j1:2},PAD={i:2,j:3};
 const isAir=(i,j)=>i>=AIR.i0&&i<=AIR.i1&&j>=AIR.j0&&j<=AIR.j1;
+// Midtown pilot: NYC Open Data Building Footprints, tax block 100839.
+// Projected, cropped and scaled to fit one existing game block. Heights are scaled too.
+const MIDTOWN_FOOTPRINTS=[{"h":40.83,"ring":[[-0.67,5.66],[7.8,5.64],[7.81,7.35],[7.83,10.87],[7.84,12.58],[7.87,17.14],[-0.6,17.17],[-0.87,17.17],[-1.45,17.17],[-2.73,17.17],[-5.29,17.18],[-5.32,11.42],[-4.05,11.42],[-4.07,9.4],[-4.08,7.59],[-4.09,5.67]]},{"h":33.97,"ring":[[14.18,18],[7.94,17.85],[7.77,2.1],[14.24,2.16]]},{"h":45.36,"ring":[[-5.47,-13.91],[7.79,-14.17],[7.84,-2.51],[-5.44,-2.13]]},{"h":12.12,"ring":[[-5.48,-17.99],[-5.44,-0.95],[-5.44,1.23],[-6.16,1.68],[-9.13,1.67],[-9.89,1.08],[-9.94,-18],[-7.84,-17.99]]},{"h":14.72,"ring":[[-9.94,-18],[-9.89,1.08],[-10.61,1.62],[-13.16,1.62],[-14.19,0.94],[-14.2,-0.26],[-14.24,-18]]}];
+function addMidtownPilot(cx,cz){
+ for(const p of MIDTOWN_FOOTPRINTS){
+  const ring=p.ring.map(([x,z])=>[cx+x,cz+z]),xs=ring.map(v=>v[0]),zs=ring.map(v=>v[1]);
+  const x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs);
+  const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0,d=z1-z0;
+  addCol(x,z,w,d);
+  buildings.push({x,z,w,d,h:p.h,face:1,type:'home',district:'Midtown Manhattan',
+   name:'Midtown building',landmark:null,footprint:ring,doorz:z1});
+ }
+}
 function buildWorld(){
  const bg=[],parts=new Map(),part=(x,z)=>{const k=Math.floor(x/108)+','+Math.floor(z/108);if(!parts.has(k))parts.set(k,{x:(Math.floor(x/108)+.5)*108,z:(Math.floor(z/108)+.5)*108,v:[]});return parts.get(k).v};
  const gray=[.22,.22,.25],walk=[.62,.62,.6],yellow=[.95,.8,.2],white=[.9,.9,.9];
@@ -80,6 +93,7 @@ function buildWorld(){
    for(let k=0;k<(centralPark?6:14);k++){const tx=x0+R(5,w-5),tz=z0+R(5,w-5);if(Math.abs(tz-cz)<3)continue;
     addBox(low,tx,1.2,tz,.6,2.4,.6,[.4,.26,.15]);addBox(low,tx,2.8,tz,3.2,2.1,3.2,[.16,R(.34,.48),.18]);addBox(low,tx,4.2,tz,2.6,2,2.6,[.18,R(.4,.55),.22]);addBox(low,tx,5.5,tz,1.7,1.5,1.7,[.22,.55,.25]);addBox(low,tx,6.35,tz,.8,.9,.8,[.25,.58,.27]);addCol(tx,tz,.7,.7)}
    continue}
+  if(i===14&&j===21){addMidtownPilot(cx,cz);continue}
   for(let q=0;q<4;q++){
    const bx=x0+(q%2?29.5:10.5),bz=z0+(q>1?29.5:10.5),type=(special[i+','+j]||[])[q]||'home';
    const landmark=NYC_LANDMARKS[i+','+j+','+q]||null;

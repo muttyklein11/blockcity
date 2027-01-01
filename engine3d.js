@@ -77,6 +77,38 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   items.forEach((it,i)=>{dummy.position.set(it.x,it.y,it.z);dummy.rotation.set(0,0,0);dummy.scale.set(it.sx,it.sy,it.sz);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix)});
   inst.instanceMatrix.needsUpdate=true;inst.castShadow=true;inst.receiveShadow=true;city.add(inst);
  }
+ // Central Park: continuous green blocks, walking paths, pond and park trees.
+ const parkBlocks=blocks.filter(b=>b.park);
+ if(parkBlocks.length){
+  const parkMat=mat(0xffffff,1,0,surfaceTexture(0x315f38,0x83a85b,1800));
+  const pathMat=mat(0xffffff,.96,0,surfaceTexture(0xb8ad91,0xd8cfb5,700));
+  addInstances(parkBlocks.map(b=>({x:b.x0+b.w/2,y:.12,z:b.z0+b.w/2,sx:b.w-3,sy:.16,sz:b.w-3})),bodyGeo,parkMat);
+  const paths=[];
+  for(const b of parkBlocks){const cx=b.x0+b.w/2,cz=b.z0+b.w/2;paths.push({x:cx,y:.22,z:cz,sx:3.2,sy:.08,sz:b.w-8},{x:cx,y:.23,z:cz,sx:b.w-8,sy:.08,sz:3.2});}
+  addInstances(paths,bodyGeo,pathMat);
+  const pondMat=new THREE.MeshStandardMaterial({color:0x397f9c,roughness:.2,metalness:.18});
+  const pond=new THREE.Mesh(new THREE.CircleGeometry(1,40),pondMat);pond.rotation.x=-Math.PI/2;pond.position.set(13.5*S,.27,13.5*S);pond.scale.set(17,10,1);city.add(pond);
+  const parkTrees=[];for(let x=12*S+12;x<16*S-10;x+=24)for(let z=11*S+12;z<17*S-10;z+=28){if(Math.hypot(x-13.5*S,(z-13.5*S)*1.1)>27)parkTrees.push([x,z]);}
+  const pt=new THREE.InstancedMesh(new THREE.CylinderGeometry(.2,.28,2.8,7),trunkMat,parkTrees.length);
+  const pc=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.2,1),leafMats[1],parkTrees.length);
+  parkTrees.forEach(([x,z],i)=>{dummy.position.set(x,1.4,z);dummy.updateMatrix();pt.setMatrixAt(i,dummy.matrix);dummy.position.set(x,3.7,z);dummy.scale.set(1,1.15,1);dummy.updateMatrix();pc.setMatrixAt(i,dummy.matrix);});
+  pt.instanceMatrix.needsUpdate=true;pc.instanceMatrix.needsUpdate=true;city.add(pt,pc);
+ }
+ // NYC-style suspension bridge landmark on the Brooklyn waterfront.
+ const bridge=new THREE.Group();city.add(bridge);
+ const bridgeDeck=mat(0x343b43,.78,.45),bridgeSteel=mat(0x76513b,.58,.65),bridgeCable=mat(0x252b31,.48,.72);
+ const deck=new THREE.Mesh(new THREE.BoxGeometry(330,1.2,19),bridgeDeck);deck.position.set(19.5*S,5,24*S);deck.castShadow=true;deck.receiveShadow=true;bridge.add(deck);
+ const towerXs=[17*S,22*S];
+ for(const tx of towerXs){
+  for(const side of [-1,1]){const leg=new THREE.Mesh(new THREE.BoxGeometry(2.2,38,2.2),bridgeSteel);leg.position.set(tx,23,24*S+side*8);bridge.add(leg);}
+  const cross=new THREE.Mesh(new THREE.BoxGeometry(13,2.5,2.5),bridgeSteel);cross.position.set(tx,37,24*S);bridge.add(cross);
+  const upper=new THREE.Mesh(new THREE.BoxGeometry(13,1.8,2),bridgeSteel);upper.position.set(tx,42,24*S);bridge.add(upper);
+ }
+ function cable(points){const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,48,.34,7,false),bridgeCable);bridge.add(mesh);}
+ for(const side of [-1,1]){
+  cable([[16.5*S,43,24*S+side*8],[17*S,43,24*S+side*8],[19.5*S,22,24*S+side*8],[22*S,43,24*S+side*8],[22.5*S,43,24*S+side*8]]);
+  for(let x=17*S;x<=22*S;x+=18){const hanger=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,18,6),bridgeCable);hanger.position.set(x,15,24*S+side*8);bridge.add(hanger);}
+ }
  for(const [type,items] of bodyGroups){
   const base=typeColors[type]||0x777d88;
   const facade=mat(0xffffff,.9,0,surfaceTexture(base,0xe8e2d8,650));

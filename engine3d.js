@@ -250,6 +250,42 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays,helipa
   piece(new THREE.SphereGeometry(.42,10,8),gold,-1.95,14.7,0);
   const left=piece(new THREE.CylinderGeometry(.28,.38,2.2,10),copper,1.17,10,0);left.rotation.z=-.25;
  }
+ // LGA-inspired terminal, apron and intersecting runways.
+ if(airport){
+  const a=airport,apron=mat(0x777c80,.96),runway=mat(0x30363d,.95),mark=mat(0xe0ded0,.88),taxi=mat(0xd7b64b,.9);
+  const terminalGlass=mat(0x426575,.24,.4),terminalStone=mat(0xa5a7a0,.84),roof=mat(0x555f68,.72,.25);
+  function airportBox(x,y,z,w,h,d,m){
+   const obj=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);obj.position.set(x,y,z);
+   obj.receiveShadow=true;obj.castShadow=h>1;city.add(obj);return obj;
+  }
+  airportBox((a.x0+a.x1)/2,.14,(a.z0+a.z1)/2,a.x1-a.x0,.12,a.z1-a.z0,apron);
+  const rz=a.z1-34,rx=(a.x0+a.x1)/2;
+  airportBox(rx,.23,rz,a.x1-a.x0-8,.08,16,runway);
+  for(let x=a.x0+20;x<a.x1-14;x+=12)airportBox(x,.28,rz,5,.02,.35,mark);
+  for(const x of [a.x0+11,a.x1-11])for(let k=-3;k<=3;k++)airportBox(x,.28,rz+k*1.8,5,.02,.65,mark);
+  const diagonal=airportBox(a.x1-53,.225,rz-16,13,.07,83,runway);diagonal.rotation.y=.72;
+  for(let k=-3;k<=3;k++){
+   const x=a.x1-53+Math.sin(.72)*k*10,z=rz-16+Math.cos(.72)*k*10;
+   const dash=airportBox(x,.27,z,.3,.02,4,mark);dash.rotation.y=.72;
+  }
+  airportBox(rx,.22,rz-22,a.x1-a.x0-20,.025,.28,taxi);
+  airportBox(a.x,a.h/2+.18,a.z,a.w,a.h,a.d,terminalStone);
+  airportBox(a.x,a.h+.38,a.z,a.w+2,.5,a.d+2,roof);
+  for(let x=a.x-a.w/2+2;x<a.x+a.w/2-1;x+=3){
+   airportBox(x,5.1,a.z+a.d/2+.08,2.65,4.9,.12,terminalGlass);
+   airportBox(x,5.1,a.z-a.d/2-.08,2.65,4.9,.12,terminalGlass);
+  }
+  for(const dx of [-36,-12,12,36]){
+   airportBox(a.x+dx,2.8,a.z+a.d/2+2,3.1,3,4,terminalGlass);
+   airportBox(a.x+dx,4.4,a.z+a.d/2+2,3.5,.25,4.3,roof);
+  }
+  const cv=document.createElement('canvas');cv.width=512;cv.height=96;
+  const cx=cv.getContext('2d');cx.fillStyle='#193b4d';cx.fillRect(0,0,512,96);
+  cx.fillStyle='#fff';cx.font='bold 42px sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText('LAGUARDIA  •  LGA',256,48,485);
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(22,4.1),new THREE.MeshBasicMaterial({map:tex}));
+  sign.position.set(a.x,7.5,a.z+a.d/2+.18);city.add(sign);
+ }
  const bodyGeo=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.BoxGeometry(1,1,1);
  const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[],landmarkItems=[];
  const windowPositions=[];
@@ -257,8 +293,9 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays,helipa
  const glassMat=mat(0x29465d,.24,.32),windowMat=mat(0xffffff,.27,.3),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
  for(const b of buildings){
   if(b.footprint)continue;
-  if(!bodyGroups.has(b.type))bodyGroups.set(b.type,[]);
-  bodyGroups.get(b.type).push(b);
+  const style=b.h>=30?'glass':b.type==='home'?'brick':'stone',key=b.type+'|'+style;
+  if(!bodyGroups.has(key))bodyGroups.set(key,[]);
+  bodyGroups.get(key).push(b);
   if(b.landmark)landmarkItems.push(b);
   roofItems.push({x:b.x,y:b.h+.22,z:b.z,sx:b.w+.5,sy:.45,sz:b.d+.5});
   doorItems.push({x:b.x,y:1.5,z:b.z+(b.face||1)*(b.d/2+.08),sx:2.5,sy:2.9,sz:.16});
@@ -283,10 +320,48 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays,helipa
   items.forEach((it,i)=>{dummy.position.set(it.x,it.y,it.z);dummy.rotation.set(0,0,0);dummy.scale.set(it.sx,it.sy,it.sz);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix)});
   inst.instanceMatrix.needsUpdate=true;inst.castShadow=true;inst.receiveShadow=true;city.add(inst);
  }
- for(const [type,items] of bodyGroups){
-  const base=typeColors[type]||0x777d88;
-  const facade=mat(0xffffff,.9,0,surfaceTexture(base,0xe8e2d8,650));
+ function facadeTexture(style,base){
+  const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+  x.fillStyle='#'+base.toString(16).padStart(6,'0');x.fillRect(0,0,256,256);
+  if(style==='brick'){
+   for(let row=0;row<24;row++)for(let col=-1;col<9;col++){
+    const px=col*32+(row%2)*16,py=row*11;
+    x.fillStyle=((row*13+col*7)%3===0)?'#876553':'#795846';x.fillRect(px+1,py+1,30,9);
+    x.fillStyle='#a18b79';x.fillRect(px,py,32,1);
+   }
+  }else if(style==='glass'){
+   for(let i=0;i<16;i++){
+    x.fillStyle=i%3?'#476071':'#536d7b';x.fillRect(i*16,0,14,256);
+    x.fillStyle='#78878e';x.fillRect(i*16,0,2,256);
+   }
+   for(let y=0;y<256;y+=22){x.fillStyle='#667784';x.fillRect(0,y,256,2)}
+  }else{
+   for(let y=0;y<256;y+=24){x.fillStyle='#77746e';x.fillRect(0,y,256,2)}
+  }
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.repeat.set(style==='brick'?2:1,style==='brick'?3:1);t.anisotropy=4;return t;
+ }
+ for(const [key,items] of bodyGroups){
+  const [type,style]=key.split('|'),base=style==='brick'?0x795846:style==='glass'?0x476071:(typeColors[type]||0x777d88);
+  const facade=mat(0xffffff,style==='glass'?.34:.88,style==='glass'?.28:0,facadeTexture(style,base));
   addInstances(items.map(b=>({x:b.x,y:b.h/2,z:b.z,sx:b.w,sy:b.h,sz:b.d})),bodyGeo,facade);
+ }
+ const cornices=[],stoops=[],waterTowers=[];
+ for(const b of buildings){
+  if(b.footprint||b.landmark)continue;
+  cornices.push({x:b.x,y:b.h-.2,z:b.z,sx:b.w+.5,sy:.28,sz:b.d+.5});
+  if(b.type==='home'&&b.h<18){
+   const f=b.face||1;
+   for(let k=0;k<3;k++)stoops.push({x:b.x,y:.1+k*.13,z:b.z+f*(b.d/2+1.05-k*.3),sx:2.7,sy:.18,sz:1.8-k*.4});
+  }
+  if(b.type==='home'&&b.h>16&&Math.abs(Math.floor(b.x*3+b.z))%11===0)waterTowers.push(b);
+ }
+ addInstances(cornices,bodyGeo,mat(0x8e8275,.84));
+ addInstances(stoops,bodyGeo,mat(0x87796c,.94));
+ const towerGeo=new THREE.CylinderGeometry(1,1,1,10),towerMat=mat(0x71523c,.92);
+ if(waterTowers.length){
+  addInstances(waterTowers.map(b=>({x:b.x,y:b.h+2,z:b.z,sx:1.4,sy:2.8,sz:1.4})),towerGeo,towerMat);
+  addInstances(waterTowers.map(b=>({x:b.x,y:b.h+.6,z:b.z,sx:2.3,sy:1,sz:2.3})),bodyGeo,roofMat);
  }
  addInstances(roofItems,roofGeo,roofMat);addInstances(doorItems,bodyGeo,doorMat);
  // Extrude the sampled NYC outlines. Wall UVs are measured in world units.
@@ -394,6 +469,33 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays,helipa
  const wheelGeo=new THREE.CylinderGeometry(.43,.43,.28,12);wheelGeo.rotateZ(Math.PI/2);
  const tire=mat(0x101214,.95),rim=mat(0x9ba4aa,.32,.78);
  // Civilian helicopter with a glazed cabin, skids and animated rotors.
+ function jumboJet(o){
+  const g=new THREE.Group(),white=mat(0xe5e8e8,.42,.2),blue=mat(0x245982,.48,.24),glass=mat(0x264354,.22,.4),dark=mat(0x30383b,.75);
+  const part=(geo,m,x,y,z)=>{const p=new THREE.Mesh(geo,m);p.position.set(x,y,z);p.castShadow=true;g.add(p);return p};
+  const hull=part(new THREE.SphereGeometry(1,24,14),white,0,2.55,0);hull.scale.set(1.25,1.25,9);
+  const hump=part(new THREE.SphereGeometry(1,16,10),white,0,3.3,4.15);hump.scale.set(1, .8,3.4);
+  const cockpit=part(new THREE.SphereGeometry(1,12,8),glass,0,3.53,6.7);cockpit.scale.set(.86,.42,1.1);
+  for(const side of [-1,1]){
+   for(let z=-6.8;z<6.1;z+=.62){
+    const win=part(new THREE.BoxGeometry(.045,.34,.34),glass,side*1.17,2.94,z);
+   }
+   const shape=new THREE.Shape(),pts=[[.35,2.1],[3,1.6],[9.5,-2.9],[9.5,-4.1],[3,-1.6],[.35,-2]];
+   pts.forEach(([x,z],i)=>i?shape.lineTo(side*x,-z):shape.moveTo(side*x,-z));shape.closePath();
+   const wing=new THREE.ExtrudeGeometry(shape,{depth:.18,bevelEnabled:false});wing.rotateX(-Math.PI/2);
+   part(wing,white,0,2.15,0);
+   for(const x of [3.6,6.6]){
+    const pod=part(new THREE.CylinderGeometry(.55,.43,2.1,12),white,side*x,1.45,-.5-x*.14);pod.rotation.x=Math.PI/2;
+    const inlet=part(new THREE.CircleGeometry(.43,12),dark,side*x,1.45,.56-x*.14);
+   }
+   const tailWing=part(new THREE.BoxGeometry(3.5,.16,1.05),white,side*1.55,3.05,-6.75);tailWing.rotation.y=side*.25;
+  }
+  const fin=part(new THREE.BoxGeometry(.22,2.9,1.9),blue,0,4.05,-7.05);fin.rotation.x=-.3;
+  for(const [x,z] of [[0,5.3],[-.8,-1],[.8,-1]]){
+   const leg=part(new THREE.CylinderGeometry(.1,.1,1.2,8),dark,x,.85,z);
+   const wheel=part(new THREE.CylinderGeometry(.34,.34,.3,10),dark,x,.34,z);wheel.rotation.z=Math.PI/2;
+  }
+  return g;
+ }
  function helicopter(o){
   const g=new THREE.Group(),body=mat(0xd6b34a,.48,.22),trim=mat(0x29343b,.6,.35);
   const glass=mat(0x31566a,.2,.38);
@@ -424,6 +526,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays,helipa
  }
  function vehicle(o){
   if(o.kind==='heli')return helicopter(o);
+  if(o.kind==='plane')return jumboJet(o);
   const g=new THREE.Group(),wheels=[],bodyParts=[],damageParts=[],bodyMat=mat(o.col?new THREE.Color(o.col[0],o.col[1],o.col[2]):0x3976a8,.34,.35);
   const shell=new THREE.Mesh(new THREE.BoxGeometry(2.15,.72,4.35),bodyMat);shell.position.y=.75;shell.castShadow=true;g.add(shell);bodyParts.push(shell);
   const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.82,.72,2.2),glassMat);cabin.position.set(0,1.42,-.22);cabin.castShadow=true;g.add(cabin);bodyParts.push(cabin);
@@ -468,22 +571,50 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays,helipa
  const puddles=new THREE.InstancedMesh(puddleGeo,puddleMat,170),puddleDummy=new THREE.Object3D();
  for(let k=0;k<170;k++){puddleDummy.position.set((Math.random()-.5)*150,.085,(Math.random()-.5)*150);puddleDummy.rotation.x=-Math.PI/2;puddleDummy.scale.set(.7+Math.random()*1.7, .25+Math.random()*.65,1);puddleDummy.updateMatrix();puddles.setMatrixAt(k,puddleDummy.matrix)}
  puddles.instanceMatrix.needsUpdate=true;puddles.visible=false;scene.add(puddles);
+ // Car interior remains aligned with the vehicle as the driver looks around.
+ const cabin=new THREE.Group();scene.add(cabin);cabin.visible=false;
+ const cabinDark=mat(0x20272c,.8),cabinTrim=mat(0x555b5c,.62,.22),dialMat=new THREE.MeshStandardMaterial({color:0x65b9ba,emissive:0x267f83,emissiveIntensity:.8});
+ function cabinPart(geo,m,x,y,z){
+  const p=new THREE.Mesh(geo,m);p.position.set(x,y,z);cabin.add(p);return p;
+ }
+ cabinPart(new THREE.BoxGeometry(1.9,.28,.56),cabinDark,0,1.18,1.52);
+ cabinPart(new THREE.BoxGeometry(.46,.18,.035),dialMat,0,1.31,1.22);
+ const wheel=cabinPart(new THREE.TorusGeometry(.23,.035,8,20),cabinDark,-.49,1.24,1.02);wheel.rotation.x=-.38;
+ cabinPart(new THREE.BoxGeometry(.34,.035,.05),cabinTrim,-.49,1.24,1.02);
+ for(const x of [-.9,.9]){
+  const pillar=cabinPart(new THREE.BoxGeometry(.075,1,.09),cabinTrim,x,1.65,1.58);pillar.rotation.x=-.25;
+  cabinPart(new THREE.BoxGeometry(.11,.3,1.7),cabinDark,x,1.03,0);
+ }
+ cabinPart(new THREE.BoxGeometry(1.82,.07,.1),cabinTrim,0,2.13,1.45);
+ cabinPart(new THREE.BoxGeometry(.32,.12,.06),cabinDark,0,1.98,1.42);
  function renderFrame(state){
-  const {player,cars,peds,rockets,drops,shots,sparks,job,time,yaw,daylight,altitude}=state;
+  const {player,cars,peds,rockets,drops,shots,sparks,job,time,yaw,pitch=0,cameraMode=0,daylight,altitude}=state;
   adaptQuality();
   const target=player.car||player,air=altitude>3,car=player.car;
-  const d=car?13+Math.abs(car.v||0)*.18:10,h=car?8:7.5;
-  const tunnel=cityWays.tunnelAt(target.x,target.z),groundY=altitude>0?0:cityWays.elevation(target.x,target.z);
-  let camX=target.x-Math.sin(yaw)*d,camZ=target.z-Math.cos(yaw)*d,camY=altitude+h;
-  if(tunnel&&altitude<=0){
-   if(tunnel.axis==='x')camZ=clamp(camZ,tunnel.v-4.5,tunnel.v+4.5);
-   else camX=clamp(camX,tunnel.v-4.5,tunnel.v+4.5);
-   camY=cityWays.elevation(camX,camZ)+2.25;
-   const u=tunnel.axis==='x'?camX:camZ;
-   if(u>=tunnel.a-14&&u<=tunnel.b+14)camY=Math.min(camY,-1.25);
+  const inCabin=cameraMode===4&&car&&!['bike','heli','plane'].includes(car.kind);
+  const groundY=altitude>0?0:cityWays.elevation(target.x,target.z);
+  const tunnel=cityWays.tunnelAt(target.x,target.z);
+  cabin.visible=!!inCabin;
+  if(inCabin){
+   cabin.position.set(car.x,groundY,car.z);cabin.rotation.y=car.a;
+   camera.position.set(car.x-Math.sin(car.a)*.45,groundY+1.48,car.z-Math.cos(car.a)*.45);
+   camera.lookAt(camera.position.x+Math.sin(yaw)*Math.cos(pitch),camera.position.y+Math.sin(pitch),camera.position.z+Math.cos(yaw)*Math.cos(pitch));
+  }else{
+   const d=cameraMode===1?5:cameraMode===2?23:car?13+Math.abs(car.v||0)*.18:10;
+   const h=cameraMode===1?3.7:cameraMode===2?13:car?8:7.5;
+   let camX=target.x-Math.sin(yaw)*d,camZ=target.z-Math.cos(yaw)*d,camY=altitude+h;
+   if(cameraMode===3){camX=target.x+Math.cos(yaw)*d*.8-Math.sin(yaw)*d*.45;camZ=target.z-Math.sin(yaw)*d*.8-Math.cos(yaw)*d*.45}
+   camY=Math.max(groundY+.8,camY-Math.sin(pitch)*d*.5);
+   if(tunnel&&altitude<=0){
+    if(tunnel.axis==='x')camZ=clamp(camZ,tunnel.v-4.5,tunnel.v+4.5);
+    else camX=clamp(camX,tunnel.v-4.5,tunnel.v+4.5);
+    camY=cityWays.elevation(camX,camZ)+2.25;
+    const u=tunnel.axis==='x'?camX:camZ;
+    if(u>=tunnel.a-14&&u<=tunnel.b+14)camY=Math.min(camY,-1.25);
+   }
+   camera.position.set(camX,camY,camZ);
+   camera.lookAt(target.x+Math.sin(yaw)*2,altitude*.92+groundY+1.3+Math.tan(pitch)*d,target.z+Math.cos(yaw)*2);
   }
-  camera.position.set(camX,camY,camZ);
-  camera.lookAt(target.x+Math.sin(yaw)*2,altitude*.92+groundY+1.3,target.z+Math.cos(yaw)*2);
   const day=Math.max(.08,daylight);
   const weatherPhase=(time%210),raining=weatherPhase>132&&weatherPhase<178;
   asphalt.roughness=raining?.34:.96;asphalt.metalness=raining?.16:0;
@@ -493,7 +624,8 @@ export function createBlockCityRenderer({canvas,buildings,blocks,cityWays,helipa
   const sky=new THREE.Color().setRGB(.018+.60*day,.028+.70*day,.065+.80*day);
   scene.background=sky;scene.fog.color.copy(sky);scene.fog.near=145;scene.fog.far=air?850:560;
   const active=new Set();
-  for(const c of cars){if(Math.abs(c.x-target.x)>115||Math.abs(c.z-target.z)>115)continue;active.add(c);const g=get(c,'car');g.position.set(c.x,(c.y||0)+((c.y||0)<=0?cityWays.elevation(c.x,c.z):0),c.z);g.rotation.y=c.a;g.rotation.z=clamp((c.steer||0)*Math.abs(c.v||0)*.0018,-.12,.12);g.visible=!c.dead;
+  for(const c of cars){if(Math.abs(c.x-target.x)>115||Math.abs(c.z-target.z)>115)continue;active.add(c);const g=get(c,'car');if(c===car&&inCabin){g.visible=false;continue}g.position.set(c.x,(c.y||0)+((c.y||0)<=0?cityWays.elevation(c.x,c.z):0),c.z);g.rotation.y=c.a;g.rotation.z=clamp((c.steer||0)*Math.abs(c.v||0)*.0018,-.12,.12);g.visible=!c.dead;
+   if(c.kind==='plane')g.rotation.x=-(c.pitch||0);
    if(g.userData.mainRotor){const spin=c.spin||time*.6;g.userData.mainRotor.rotation.y=spin;g.userData.tailRotor.rotation.x=spin*3.5}
    if(g.userData.damageParts){const damaged=c.hp<72,severe=c.hp<38;g.userData.damageParts.forEach((part,i)=>part.visible=i%2===0?damaged:severe)}
    if(g.userData.wheels)for(const w of g.userData.wheels)w.rotation.x-=((c.v||0)*.018);if(g.userData.bodyParts){const bounce=Math.sin(time*18+c.x+c.z)*Math.min(1,Math.abs(c.v||0)/35)*.025;for(const part of g.userData.bodyParts){if(part.userData.baseY===undefined)part.userData.baseY=part.position.y;part.position.y=part.userData.baseY+bounce}}}

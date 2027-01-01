@@ -28,7 +28,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  }
  const mat=(color,roughness=.82,metalness=0,map=null)=>new THREE.MeshStandardMaterial({color,roughness,metalness,map});
  const asphalt=mat(0xffffff,.96,0,surfaceTexture(0x242a30,0x8a9296,1500)),sidewalk=mat(0xffffff,.94,0,surfaceTexture(0x777b79,0xc1c2bb,1100)),grass=mat(0xffffff,1,0,surfaceTexture(0x315b38,0x71914d,1200)),line=mat(0xe4d39b),concrete=mat(0xffffff,.9,0,surfaceTexture(0x777d80,0xb8b9b5,700));
- const ground=new THREE.Mesh(new THREE.PlaneGeometry(1900,1900),grass);ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;city.add(ground);
+ const ground=new THREE.Mesh(new THREE.PlaneGeometry(1900,2700),grass);ground.rotation.x=-Math.PI/2;ground.position.set(756,-.12,1050);ground.receiveShadow=true;city.add(ground);
  const roadGeo=new THREE.BoxGeometry(14,.12,54),walkGeo=new THREE.BoxGeometry(20,.16,54);
  const roadMat=asphalt,walkMat=sidewalk;
  const N=28,S=54,SIZE=N*S;

@@ -92,17 +92,40 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   dummy.position.set(x,3.1,z);dummy.scale.set(1,1.25,1);dummy.updateMatrix();crownInst.setMatrixAt(i,dummy.matrix);
  });
  trunkInst.instanceMatrix.needsUpdate=true;crownInst.instanceMatrix.needsUpdate=true;trunkInst.castShadow=true;crownInst.castShadow=true;city.add(trunkInst,crownInst);
+
+ // Street furniture and signalized intersections.
+ const lampPoleGeo=new THREE.CylinderGeometry(.09,.13,7.2,7),lampArmGeo=new THREE.BoxGeometry(1.45,.12,.14),lampHeadGeo=new THREE.BoxGeometry(.62,.16,.34);
+ const lampPoleMat=mat(0x343b42,.72,.55),lampHeadMat=new THREE.MeshStandardMaterial({color:0xffe4a3,emissive:0xffc65a,emissiveIntensity:.65,roughness:.35});
+ const lampPositions=[];
+ for(let i=0;i<=N;i+=2)for(let t=30;t<SIZE;t+=108)lampPositions.push([i*S-12,3.6,t],[i*S+12,3.6,t],[t,3.6,i*S-12],[t,3.6,i*S+12]);
+ function placeInstances(geo,material,positions){
+  const inst=new THREE.InstancedMesh(geo,material,positions.length),o=new THREE.Object3D();
+  positions.forEach((p,i)=>{o.position.set(...p);o.updateMatrix();inst.setMatrixAt(i,o.matrix)});
+  inst.instanceMatrix.needsUpdate=true;inst.castShadow=true;city.add(inst);return inst;
+ }
+ placeInstances(lampPoleGeo,lampPoleMat,lampPositions);
+ const lampArms=lampPositions.map(p=>[p[0]+(p[0]%54<27?-.58:.58),7.05,p[2]]);
+ placeInstances(lampArmGeo,lampPoleMat,lampArms);placeInstances(lampHeadGeo,lampHeadMat,lampArms);
+ const signalGroups=[],signalPoleMat=mat(0x30363d,.7,.5),signalCaseMat=mat(0x171c22,.5,.2);
+ const signalLamps=[0xff3030,0xffc52f,0x39df6d].map(c=>new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.2,roughness:.35}));
+ for(let i=3;i<N;i+=4)for(let j=3;j<N;j+=4)for(const side of [-1,1]){
+  const group=new THREE.Group();group.position.set(i*S+side*8,0,j*S+8);city.add(group);
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.11,.15,5.6,7),signalPoleMat);pole.position.y=2.8;group.add(pole);
+  const housing=new THREE.Mesh(new THREE.BoxGeometry(.58,1.65,.48),signalCaseMat);housing.position.set(0,5.05,0);group.add(housing);
+  for(let k=0;k<3;k++){const bulb=new THREE.Mesh(new THREE.SphereGeometry(.17,8,6),signalLamps[k]);bulb.position.set(0,5.58-k*.52,.26);group.add(bulb)}
+  signalGroups.push({bulbs:group.children.slice(2),offset:(i*7+j*11+side*3)*.17});
+ }
  const dynamic=new Map();
  const wheelGeo=new THREE.CylinderGeometry(.43,.43,.28,12);wheelGeo.rotateZ(Math.PI/2);
  const tire=mat(0x101214,.95),rim=mat(0x9ba4aa,.32,.78);
  function vehicle(o){
-  const g=new THREE.Group(),bodyMat=mat(o.col?new THREE.Color(o.col[0],o.col[1],o.col[2]):0x3976a8,.34,.35);
-  const shell=new THREE.Mesh(new THREE.BoxGeometry(2.15,.72,4.35),bodyMat);shell.position.y=.75;shell.castShadow=true;g.add(shell);
-  const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.82,.72,2.2),glassMat);cabin.position.set(0,1.42,-.22);cabin.castShadow=true;g.add(cabin);
-  const roof=new THREE.Mesh(new THREE.BoxGeometry(1.86,.12,2.2),bodyMat);roof.position.set(0,1.82,-.22);g.add(roof);
+  const g=new THREE.Group(),wheels=[],bodyParts=[],bodyMat=mat(o.col?new THREE.Color(o.col[0],o.col[1],o.col[2]):0x3976a8,.34,.35);
+  const shell=new THREE.Mesh(new THREE.BoxGeometry(2.15,.72,4.35),bodyMat);shell.position.y=.75;shell.castShadow=true;g.add(shell);bodyParts.push(shell);
+  const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.82,.72,2.2),glassMat);cabin.position.set(0,1.42,-.22);cabin.castShadow=true;g.add(cabin);bodyParts.push(cabin);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(1.86,.12,2.2),bodyMat);roof.position.set(0,1.82,-.22);g.add(roof);bodyParts.push(roof);
   for(const x of [-1.08,1.08])for(const z of [-1.45,1.45]){
-   const w=new THREE.Mesh(wheelGeo,tire);w.position.set(x,.48,z);g.add(w);
-   const r=new THREE.Mesh(new THREE.CylinderGeometry(.19,.19,.3,10),rim);r.rotation.z=Math.PI/2;r.position.set(x*1.01,.48,z);g.add(r);
+   const w=new THREE.Mesh(wheelGeo,tire);w.position.set(x,.48,z);g.add(w);wheels.push(w);
+   const r=new THREE.Mesh(new THREE.CylinderGeometry(.19,.19,.3,10),rim);r.rotation.z=Math.PI/2;r.position.set(x*1.01,.48,z);g.add(r);wheels.push(r);
   }
   const bumperMat=mat(0x262a2d,.5,.55);
   for(const z of [-2.2,2.2]){const bump=new THREE.Mesh(new THREE.BoxGeometry(2.05,.2,.16),bumperMat);bump.position.set(0,.52,z);g.add(bump)}
@@ -110,15 +133,15 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   for(const x of [-.72,.72]){const h=new THREE.Mesh(new THREE.BoxGeometry(.38,.18,.08),lamp);h.position.set(x,.88,2.2);g.add(h);const t=new THREE.Mesh(new THREE.BoxGeometry(.38,.18,.08),tail);t.position.set(x,.88,-2.2);g.add(t)}
   if(o.kind==='cop'){const red=new THREE.Mesh(new THREE.BoxGeometry(.55,.16,.2),mat(0xff2020,.25));red.position.set(-.38,1.93,-.2);g.add(red);const blue=new THREE.Mesh(new THREE.BoxGeometry(.55,.16,.2),mat(0x1b4cff,.25));blue.position.set(.38,1.93,-.2);g.add(blue)}
   if(o.kind==='taxi'){const sign=new THREE.Mesh(new THREE.BoxGeometry(.8,.22,.32),mat(0xffe26a));sign.position.set(0,1.96,-.2);g.add(sign)}
-  return g;
+  g.userData.wheels=wheels;g.userData.bodyParts=bodyParts;return g;
  }
  function person(o){
   const g=new THREE.Group(),shirt=mat(o.shirt?new THREE.Color(...o.shirt):0x247d9c),skin=mat(o.skin?new THREE.Color(...o.skin):0xb77b58),pants=mat(0x252b39);
   const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.45,4,7),shirt);torso.position.y=1.28;torso.castShadow=true;g.add(torso);
   const head=new THREE.Mesh(new THREE.SphereGeometry(.24,12,9),skin);head.position.y=1.98;head.castShadow=true;g.add(head);
-  for(const x of [-.19,.19]){const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.58,3,6),pants);leg.position.set(x,.48,0);g.add(leg)}
-  for(const x of [-.43,.43]){const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.1,.52,3,6),skin);arm.position.set(x,1.28,0);arm.rotation.z=x<0?-.18:.18;g.add(arm)}
-  return g;
+  const legs=[],arms=[];for(const x of [-.19,.19]){const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.58,3,6),pants);leg.position.set(x,.48,0);g.add(leg);legs.push(leg)}
+  for(const x of [-.43,.43]){const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.1,.52,3,6),skin);arm.position.set(x,1.28,0);arm.rotation.z=x<0?-.18:.18;g.add(arm);arms.push(arm)}
+  g.userData.legs=legs;g.userData.arms=arms;return g;
  }
  function get(o,type){let g=dynamic.get(o);if(!g){g=type==='car'?vehicle(o):person(o);dynamic.set(o,g);scene.add(g)}return g}
  function clearMissing(active){for(const [o,g] of dynamic)if(!active.has(o)){scene.remove(g);dynamic.delete(o)}}
@@ -137,11 +160,13 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   const sky=new THREE.Color().setRGB(.018+.60*day,.028+.70*day,.065+.80*day);
   scene.background=sky;scene.fog.color.copy(sky);scene.fog.near=145;scene.fog.far=air?850:560;
   const active=new Set();
-  for(const c of cars){if(Math.abs(c.x-target.x)>115||Math.abs(c.z-target.z)>115)continue;active.add(c);const g=get(c,'car');g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.a;g.visible=!c.dead;if(g.userData.wheels)for(const w of g.userData.wheels)w.rotation.x-=((c.v||0)*.018)}
-  for(const p of peds){if(Math.abs(p.x-target.x)>95||Math.abs(p.z-target.z)>95||p.state==='dead')continue;active.add(p);const g=get(p,'ped');g.position.set(p.x,0,p.z);g.rotation.y=p.a;g.visible=true}
+  for(const c of cars){if(Math.abs(c.x-target.x)>115||Math.abs(c.z-target.z)>115)continue;active.add(c);const g=get(c,'car');g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.a;g.rotation.z=clamp((c.steer||0)*Math.abs(c.v||0)*.0018,-.12,.12);g.visible=!c.dead;if(g.userData.wheels)for(const w of g.userData.wheels)w.rotation.x-=((c.v||0)*.018);if(g.userData.bodyParts){const bounce=Math.sin(time*18+c.x+c.z)*Math.min(1,Math.abs(c.v||0)/35)*.025;for(const part of g.userData.bodyParts)part.position.y+=bounce}}
+  for(const p of peds){if(Math.abs(p.x-target.x)>95||Math.abs(p.z-target.z)>95||p.state==='dead')continue;active.add(p);const g=get(p,'ped');g.position.set(p.x,0,p.z);g.rotation.y=p.a;g.visible=true;const phase=(p.walk||0)*1.8,swing=Math.sin(phase)*.42;if(g.userData.legs)g.userData.legs.forEach((limb,i)=>limb.rotation.x=Math.sin(phase+i*Math.PI)*swing);if(g.userData.arms)g.userData.arms.forEach((limb,i)=>limb.rotation.x=-Math.sin(phase+i*Math.PI)*swing*.75)}
   if(!player.car){active.add(player);const g=get(player,'ped');g.position.set(player.x,0,player.z);g.rotation.y=player.a;g.visible=true}
+  if(!player.car){const g=dynamic.get(player),phase=(player.walk||0)*1.8;if(g&&g.userData.legs)g.userData.legs.forEach((limb,i)=>limb.rotation.x=Math.sin(phase+i*Math.PI)*.22);if(g&&g.userData.arms)g.userData.arms.forEach((limb,i)=>limb.rotation.x=-Math.sin(phase+i*Math.PI)*.16)}
   clearMissing(active);
   for(const c of cars){const g=dynamic.get(c);if(g&&c.kind==='bike')g.scale.set(.65,.75,.8)}
+  const cycle=(time%12)/12;for(const signal of signalGroups){const phase=(cycle+signal.offset/12)%1,activeLamp=phase<.46?2:phase<.53?1:0;signal.bulbs.forEach((bulb,i)=>bulb.material.emissiveIntensity=i===activeLamp?1.8:.12)}
   trans.clear();
   for(const r of rockets){const m=new THREE.Mesh(rocketGeo,projectileMat);m.position.set(r.x,r.y||1.3,r.z);m.rotation.x=Math.PI/2;m.rotation.z=r.a;trans.add(m)}
   for(const d of drops){const m=new THREE.Mesh(dropGeo,dropMat);m.position.set(d.x,.7,d.z);m.rotation.y=time*2;trans.add(m)}

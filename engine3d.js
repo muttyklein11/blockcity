@@ -1,5 +1,8 @@
 import * as THREE from './vendor/three.module.min.js';
 
+// Renderer-local math helper; ES modules do not share game.js top-level bindings.
+const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+
 export function createBlockCityRenderer({canvas,buildings,blocks}){
  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));

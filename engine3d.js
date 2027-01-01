@@ -75,13 +75,14 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  }
  dashes.count=di;dashes.instanceMatrix.needsUpdate=true;city.add(dashes);
  const bodyGeo=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.BoxGeometry(1,1,1);
- const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[];
+ const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[],landmarkItems=[];
  const windowPositions=[];
  const typeColors={gun:0x9a5a43,food:0xb8874c,hosp:0xbacbd0,bank:0x8c887d,job:0x527b78,cop:0x52637d,club:0x54405f,home:0x777d88};
  const glassMat=mat(0x29465d,.24,.32),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
  for(const b of buildings){
   if(!bodyGroups.has(b.type))bodyGroups.set(b.type,[]);
   bodyGroups.get(b.type).push(b);
+  if(b.landmark)landmarkItems.push(b);
   roofItems.push({x:b.x,y:b.h+.22,z:b.z,sx:b.w+.5,sy:.45,sz:b.d+.5});
   doorItems.push({x:b.x,y:1.5,z:b.z+(b.face||1)*(b.d/2+.08),sx:2.5,sy:2.9,sz:.16});
   signItems.push({x:b.x,y:3.9,z:b.z+(b.face||1)*(b.d/2+.08),sx:Math.min(b.w-1,8),sy:.85,sz:.18});
@@ -111,6 +112,25 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   addInstances(items.map(b=>({x:b.x,y:b.h/2,z:b.z,sx:b.w,sy:b.h,sz:b.d})),bodyGeo,facade);
  }
  addInstances(roofItems,roofGeo,roofMat);addInstances(doorItems,bodyGeo,doorMat);
+ // Original, hand-built skyline silhouettes for the NYC-inspired landmark blocks.
+ const stone=mat(0xaaa69b,.72,.18),steel=mat(0x8e9ba6,.34,.72),spire=mat(0x6d7881,.3,.8);
+ for(const b of landmarkItems){
+  const tower=new THREE.Group();tower.position.set(b.x,0,b.z);
+  const section=(w,h,d,y,m)=>{const part=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);part.position.y=y;part.castShadow=true;part.receiveShadow=true;tower.add(part)};
+  if(b.landmark==='Empire State Building'){
+   section(13,15,13,8,stone);section(10.5,13,10.5,22,stone);section(8,12,8,34.5,stone);section(5.8,9,5.8,45,stone);
+   const mast=new THREE.Mesh(new THREE.CylinderGeometry(.12,.5,13,8),spire);mast.position.y=56;mast.castShadow=true;tower.add(mast);
+  }else if(b.landmark==='Chrysler Building'){
+   section(13,27,13,14,steel);section(10.5,8,10.5,31.5,steel);section(8,5,8,38,steel);
+   for(let k=0;k<4;k++){const cap=new THREE.Mesh(new THREE.ConeGeometry(5.5-k*1.15,2.4,8),steel);cap.position.y=42+k*2.2;tower.add(cap)}
+   const needle=new THREE.Mesh(new THREE.CylinderGeometry(.04,.22,12,8),spire);needle.position.y=57;tower.add(needle);
+  }else{
+   const core=new THREE.Mesh(new THREE.CylinderGeometry(5.8,10.5,49,8),steel);core.position.y=27;core.castShadow=true;tower.add(core);
+   section(12,2,12,2,stone);
+   const mast=new THREE.Mesh(new THREE.CylinderGeometry(.08,.2,13,8),spire);mast.position.y=58;tower.add(mast);
+  }
+  city.add(tower);
+ }
  addInstances(signItems,bodyGeo,mat(0x343b43,.5));addInstances(utilityItems,bodyGeo,concrete);
  const awningColors={food:0xb52f26,club:0x673d9b,gun:0x8b5a36,job:0x287d75,bank:0x9c873d};
  const awningGeo=new THREE.BoxGeometry(1,1,1),awningMats=new Map();

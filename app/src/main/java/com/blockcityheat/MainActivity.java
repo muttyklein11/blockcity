@@ -37,6 +37,17 @@ public class MainActivity extends Activity {
             @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, android.webkit.WebResourceRequest request) {
                 return loader.shouldInterceptRequest(request.getUrl());
             }
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                return loader.shouldInterceptRequest(android.net.Uri.parse(url));
+            }
+            @Override public void onReceivedError(WebView view, android.webkit.WebResourceRequest request, android.webkit.WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request.isForMainFrame()) {
+                    final String detail = "Android WebView could not load the game page: " + error.getDescription();
+                    view.post(() -> view.evaluateJavascript(
+                        "(()=>{const p=document.getElementById('loadError'),t=document.getElementById('loadErrorText');if(p&&t){t.textContent=" + org.json.JSONObject.quote(detail) + ";p.style.display='grid'}})()", null));
+                }
+            }
         });
         setContentView(web);
         web.loadUrl("https://appassets.androidplatform.net/assets/game/index.html");

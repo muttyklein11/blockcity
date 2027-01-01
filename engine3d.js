@@ -114,6 +114,8 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  function clearMissing(active){for(const [o,g] of dynamic)if(!active.has(o)){scene.remove(g);dynamic.delete(o)}}
  const projectileMat=mat(0xffa52b,.35,.1),dropMat=mat(0x43ef74,.4);
  const markerMat=mat(0xffdc39,.4);
+ const rocketGeo=new THREE.CylinderGeometry(.12,.12,.9,8),dropGeo=new THREE.OctahedronGeometry(.38),shotGeo=new THREE.BoxGeometry(.045,.045,1),jobGeo=new THREE.CylinderGeometry(.45,.45,4,12);
+ const trans=new THREE.Group();trans.name='transients';scene.add(trans);
  function renderFrame(state){
   const {player,cars,peds,rockets,drops,shots,sparks,job,time,yaw,daylight,altitude}=state;
   const target=player.car||player,air=altitude>3,car=player.car;
@@ -130,12 +132,11 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   if(!player.car){active.add(player);const g=get(player,'ped');g.position.set(player.x,0,player.z);g.rotation.y=player.a;g.visible=true}
   clearMissing(active);
   for(const c of cars){const g=dynamic.get(c);if(g&&c.kind==='bike')g.scale.set(.65,.75,.8)}
-  const old=scene.getObjectByName('transients');if(old)scene.remove(old);
-  const trans=new THREE.Group();trans.name='transients';scene.add(trans);
-  for(const r of rockets){const m=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,.9,8),projectileMat);m.position.set(r.x,r.y||1.3,r.z);m.rotation.x=Math.PI/2;m.rotation.z=r.a;trans.add(m)}
-  for(const d of drops){const m=new THREE.Mesh(new THREE.OctahedronGeometry(.38),dropMat);m.position.set(d.x,.7,d.z);m.rotation.y=time*2;trans.add(m)}
-  for(const s of shots){const m=new THREE.Mesh(new THREE.BoxGeometry(.045,.045,Math.max(.1,s.len)),markerMat);m.position.set(s.x,1.3,s.z);m.rotation.y=s.a;trans.add(m)}
-  if(job){const m=new THREE.Mesh(new THREE.CylinderGeometry(.45,.45,4,12),markerMat);m.position.set(job.x,2,job.z);trans.add(m)}
+  trans.clear();
+  for(const r of rockets){const m=new THREE.Mesh(rocketGeo,projectileMat);m.position.set(r.x,r.y||1.3,r.z);m.rotation.x=Math.PI/2;m.rotation.z=r.a;trans.add(m)}
+  for(const d of drops){const m=new THREE.Mesh(dropGeo,dropMat);m.position.set(d.x,.7,d.z);m.rotation.y=time*2;trans.add(m)}
+  for(const s of shots){const m=new THREE.Mesh(shotGeo,markerMat);m.position.set(s.x,1.3,s.z);m.rotation.y=s.a;trans.add(m)}
+  if(job){const m=new THREE.Mesh(jobGeo,markerMat);m.position.set(job.x,2,job.z);trans.add(m)}
   const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
   if(canvas.width!==Math.floor(width*renderer.getPixelRatio())||canvas.height!==Math.floor(height*renderer.getPixelRatio()))renderer.setSize(width,height,false);
   camera.aspect=width/Math.max(1,height);camera.updateProjectionMatrix();

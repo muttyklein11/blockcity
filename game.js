@@ -676,7 +676,7 @@ function minimap(me){const k=1.7;mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#455
  mc.setTransform(1,0,0,1,120,120);mc.rotate(-angDiff(player.a,yaw));mc.fillStyle='#fff';mc.beginPath();mc.moveTo(0,-10);mc.lineTo(7,8);mc.lineTo(-7,8);mc.fill()}
 
 buildWorld();{const a=[];addBox(a,0,0,0,1,1,1,[1,1,1]);cube=mesh(a)}populate();
-const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks,cityWays:CITY_WAYS});
+const threeRenderer=createBlockCityRenderer({canvas:$('three'),buildings,blocks,cityWays:CITY_WAYS,helipad:{x:PAD.i*S+H+20,z:PAD.j*S+H+20}});
 let last=performance.now();
 document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}

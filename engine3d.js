@@ -165,6 +165,46 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   for(let k=0;k<3;k++){const bulb=new THREE.Mesh(new THREE.SphereGeometry(.17,8,6),signalLamps[k]);bulb.position.set(0,5.58-k*.52,.26);group.add(bulb)}
   signalGroups.push({bulbs:group.children.slice(2),offset:(i*7+j*11+side*3)*.17});
  }
+
+ // REV19 city-detail pass: crosswalks, lane arrows, hydrants, street-name blades and subway viaduct.
+ const crosswalkMat=mat(0xe5e2d7,.92),hydrantMat=mat(0xc52b24,.55,.12),signGreen=mat(0x174d3d,.7),signWhite=mat(0xe9eee8,.7);
+ const crosswalks=[],hydrants=[],signPosts=[],signBoards=[],subwayPiers=[],subwayBeams=[],subwayWindows=[];
+ for(let i=1;i<N;i++)for(let j=1;j<N;j++){
+  // Zebra crossings on all four approaches to each major intersection.
+  for(const side of [-1,1])for(let k=0;k<6;k++){
+   crosswalks.push({x:i*S+side*(10+k*1.25),y:.09,z:j*S-8,sx:.72,sy:.025,sz:12});
+   crosswalks.push({x:i*S-8,y:.09,z:j*S+side*(10+k*1.25),sx:12,sy:.025,sz:.72});
+  }
+  if(i%3===0&&j%3===0){
+   signPosts.push([i*S-10,2.1,j*S-10],[i*S+10,2.1,j*S+10]);
+   signBoards.push({x:i*S-10,y:4.1,z:j*S-10,sx:4.8,sy:.72,sz:.14},{x:i*S+10,y:4.1,z:j*S+10,sx:4.8,sy:.72,sz:.14});
+  }
+ }
+ for(let i=0;i<=N;i++)for(let j=0;j<=N;j++){
+  if((i+j)%2===0){hydrants.push([i*S+11,.72,j*S+11],[i*S-11,.72,j*S-11]);}
+ }
+ addInstances(crosswalks,bodyGeo,crosswalkMat);
+ placeInstances(new THREE.CylinderGeometry(.14,.2,1.05,8),hydrantMat,hydrants);
+ placeInstances(new THREE.CylinderGeometry(.07,.09,4.2,7),lampPoleMat,signPosts);
+ addInstances(signBoards,bodyGeo,signGreen);
+ const signTextCanvas=document.createElement('canvas');signTextCanvas.width=256;signTextCanvas.height=64;
+ const stx=signTextCanvas.getContext('2d');stx.fillStyle='#174d3d';stx.fillRect(0,0,256,64);stx.strokeStyle='#dce8df';stx.lineWidth=4;stx.strokeRect(3,3,250,58);
+ stx.fillStyle='#fff';stx.font='bold 23px Arial';stx.textAlign='center';stx.fillText('CITY STREET',128,40);
+ const streetSignTexture=new THREE.CanvasTexture(signTextCanvas);streetSignTexture.colorSpace=THREE.SRGBColorSpace;
+ const streetSignFace=new THREE.Mesh(new THREE.PlaneGeometry(4.4,.58),new THREE.MeshBasicMaterial({map:streetSignTexture,transparent:true,side:THREE.DoubleSide}));
+ for(const p of signPosts){const face=streetSignFace.clone();face.position.set(p[0],4.1,p[2]+.09);city.add(face)}
+ // Elevated subway-style steel viaduct running through Brooklyn, with repeated piers and track deck.
+ const subwayZ=20.5*S,subwayX0=17*S,subwayX1=26*S;
+ const subwayDeck=new THREE.Mesh(new THREE.BoxGeometry(subwayX1-subwayX0,1.8,10),mat(0x3d454d,.72,.58));
+ subwayDeck.position.set((subwayX0+subwayX1)/2,12,subwayZ);subwayDeck.castShadow=true;subwayDeck.receiveShadow=true;city.add(subwayDeck);
+ for(let x=subwayX0;x<=subwayX1;x+=54){
+  const pier=new THREE.Mesh(new THREE.BoxGeometry(1.7,12,1.7),mat(0x62696d,.88,.28));pier.position.set(x,6,subwayZ);pier.castShadow=true;city.add(pier);
+  const crossBeam=new THREE.Mesh(new THREE.BoxGeometry(12.5,.65,.8),mat(0x343c43,.65,.6));crossBeam.position.set(x,11.3,subwayZ);city.add(crossBeam);
+ }
+ const railMat=mat(0x252b30,.45,.8);
+ for(const z of [subwayZ-3.2,subwayZ+3.2]){
+  const rail=new THREE.Mesh(new THREE.BoxGeometry(subwayX1-subwayX0, .28,.32),railMat);rail.position.set((subwayX0+subwayX1)/2,13,z);city.add(rail);
+ }
  const dynamic=new Map();
  const wheelGeo=new THREE.CylinderGeometry(.43,.43,.28,12);wheelGeo.rotateZ(Math.PI/2);
  const tire=mat(0x101214,.95),rim=mat(0x9ba4aa,.32,.78);

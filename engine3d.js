@@ -5,7 +5,7 @@ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 
 export function createBlockCityRenderer({canvas,buildings,blocks}){
  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
- renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.0));
  renderer.shadowMap.enabled=true;
  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
  renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -19,6 +19,34 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  const sun=new THREE.DirectionalLight(0xffedcf,2.2);sun.position.set(620,190,850);sun.target.position.set(756,0,756);sun.castShadow=true;
  sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;
  sun.shadow.camera.near=1;sun.shadow.camera.far=500;sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun);scene.add(sun.target);
+ // Adaptive quality: scale GPU workload up or down from sustained frame timings.
+ const qualityProfiles=[
+  {name:'ECO',pixelRatio:.78,shadows:false,shadowSize:512},
+  {name:'BALANCED',pixelRatio:1.0,shadows:true,shadowSize:1024},
+  {name:'HIGH',pixelRatio:1.3,shadows:true,shadowSize:1536}
+ ];
+ let qualityIndex=1,lastFrameAt=performance.now(),qualityWindowAt=lastFrameAt,qualityEma=16.7;
+ function applyQuality(){
+  const q=qualityProfiles[qualityIndex];
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,q.pixelRatio));
+  renderer.shadowMap.enabled=q.shadows;
+  sun.castShadow=q.shadows;
+  sun.shadow.mapSize.set(q.shadowSize,q.shadowSize);
+  sun.shadow.needsUpdate=true;
+  const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight;
+  renderer.setSize(width,height,false);
+ }
+ function adaptQuality(){
+  const now=performance.now(),frameMs=now-lastFrameAt;lastFrameAt=now;
+  if(frameMs>0&&frameMs<120)qualityEma=qualityEma*.9+frameMs*.1;
+  if(now-qualityWindowAt<2800)return;
+  let next=qualityIndex;
+  if(qualityEma>23&&qualityIndex>0)next--;
+  else if(qualityEma<16.5&&qualityIndex<2)next++;
+  if(next!==qualityIndex){qualityIndex=next;applyQuality()}
+  qualityWindowAt=now;
+ }
+ applyQuality();
  const city=new THREE.Group();scene.add(city);
  function surfaceTexture(base,fleck,count=900){
   const c=document.createElement('canvas');c.width=128;c.height=128;
@@ -47,13 +75,14 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  }
  dashes.count=di;dashes.instanceMatrix.needsUpdate=true;city.add(dashes);
  const bodyGeo=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.BoxGeometry(1,1,1);
- const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[];
+ const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[],landmarkItems=[];
  const windowPositions=[];
  const typeColors={gun:0x9a5a43,food:0xb8874c,hosp:0xbacbd0,bank:0x8c887d,job:0x527b78,cop:0x52637d,club:0x54405f,home:0x777d88};
  const glassMat=mat(0x29465d,.24,.32),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
  for(const b of buildings){
   if(!bodyGroups.has(b.type))bodyGroups.set(b.type,[]);
   bodyGroups.get(b.type).push(b);
+  if(b.landmark)landmarkItems.push(b);
   roofItems.push({x:b.x,y:b.h+.22,z:b.z,sx:b.w+.5,sy:.45,sz:b.d+.5});
   doorItems.push({x:b.x,y:1.5,z:b.z+(b.face||1)*(b.d/2+.08),sx:2.5,sy:2.9,sz:.16});
   signItems.push({x:b.x,y:3.9,z:b.z+(b.face||1)*(b.d/2+.08),sx:Math.min(b.w-1,8),sy:.85,sz:.18});
@@ -83,6 +112,25 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   addInstances(items.map(b=>({x:b.x,y:b.h/2,z:b.z,sx:b.w,sy:b.h,sz:b.d})),bodyGeo,facade);
  }
  addInstances(roofItems,roofGeo,roofMat);addInstances(doorItems,bodyGeo,doorMat);
+ // Original, hand-built skyline silhouettes for the NYC-inspired landmark blocks.
+ const stone=mat(0xaaa69b,.72,.18),steel=mat(0x8e9ba6,.34,.72),spire=mat(0x6d7881,.3,.8);
+ for(const b of landmarkItems){
+  const tower=new THREE.Group();tower.position.set(b.x,0,b.z);
+  const section=(w,h,d,y,m)=>{const part=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);part.position.y=y;part.castShadow=true;part.receiveShadow=true;tower.add(part)};
+  if(b.landmark==='Empire State Building'){
+   section(13,15,13,8,stone);section(10.5,13,10.5,22,stone);section(8,12,8,34.5,stone);section(5.8,9,5.8,45,stone);
+   const mast=new THREE.Mesh(new THREE.CylinderGeometry(.12,.5,13,8),spire);mast.position.y=56;mast.castShadow=true;tower.add(mast);
+  }else if(b.landmark==='Chrysler Building'){
+   section(13,27,13,14,steel);section(10.5,8,10.5,31.5,steel);section(8,5,8,38,steel);
+   for(let k=0;k<4;k++){const cap=new THREE.Mesh(new THREE.ConeGeometry(5.5-k*1.15,2.4,8),steel);cap.position.y=42+k*2.2;tower.add(cap)}
+   const needle=new THREE.Mesh(new THREE.CylinderGeometry(.04,.22,12,8),spire);needle.position.y=57;tower.add(needle);
+  }else{
+   const core=new THREE.Mesh(new THREE.CylinderGeometry(5.8,10.5,49,8),steel);core.position.y=27;core.castShadow=true;tower.add(core);
+   section(12,2,12,2,stone);
+   const mast=new THREE.Mesh(new THREE.CylinderGeometry(.08,.2,13,8),spire);mast.position.y=58;tower.add(mast);
+  }
+  city.add(tower);
+ }
  addInstances(signItems,bodyGeo,mat(0x343b43,.5));addInstances(utilityItems,bodyGeo,concrete);
  const awningColors={food:0xb52f26,club:0x673d9b,gun:0x8b5a36,job:0x287d75,bank:0x9c873d};
  const awningGeo=new THREE.BoxGeometry(1,1,1),awningMats=new Map();
@@ -180,6 +228,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  puddles.instanceMatrix.needsUpdate=true;puddles.visible=false;scene.add(puddles);
  function renderFrame(state){
   const {player,cars,peds,rockets,drops,shots,sparks,job,time,yaw,daylight,altitude}=state;
+  adaptQuality();
   const target=player.car||player,air=altitude>3,car=player.car;
   const d=car?13+Math.abs(car.v||0)*.18:10,h=car?8:7.5;
   camera.position.set(target.x-Math.sin(yaw)*d,altitude+h,target.z-Math.cos(yaw)*d);

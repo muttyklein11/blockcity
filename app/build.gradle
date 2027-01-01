@@ -7,11 +7,12 @@ android {
         applicationId 'com.blockcityheat'
         minSdk 23
         targetSdk 35
-        versionCode 18
-        versionName 'REV18'
+        versionCode 20
+        versionName 'REV20'
     }
 }
 
 dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.15.0'
 }

@@ -1,4 +1,5 @@
 name: Build Android APK
+# REV20 includes the corrected district HUD and validated game scripts.
 on:
   push:
     branches: [main]
@@ -27,12 +28,14 @@ jobs:
           mkdir -p app/src/main/assets/game/vendor
           cp index.html game.js engine3d.js app/src/main/assets/game/
           cp vendor/three.module.min.js vendor/three.core.min.js app/src/main/assets/game/vendor/
+      - name: Validate game JavaScript
+        run: node --check game.js && node --check engine3d.js
       - name: Build APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Block-City-Heat-REV18-APK
+          name: Block-City-Heat-REV20-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Publish GitHub release with APK
@@ -40,8 +43,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="rev18-${GITHUB_RUN_NUMBER}"
+          TAG="rev20-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk \
-            --title "Block City Heat REV18 Android APK" \
-            --notes "REV18 Android build. The game engine and Three.js are bundled in the APK for offline play. This is a debug-signed build." \
+            --title "Block City Heat REV20 Android APK" \
+            --notes "REV20 Android build. The game engine and Three.js are bundled in the APK for offline play. This is a debug-signed build." \
             --repo "$GITHUB_REPOSITORY"

@@ -78,7 +78,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  const bodyGroups=new Map(),roofItems=[],doorItems=[],signItems=[],utilityItems=[],awningItems=[],balconyItems=[],landmarkItems=[];
  const windowPositions=[];
  const typeColors={gun:0x9a5a43,food:0xb8874c,hosp:0xbacbd0,bank:0x8c887d,job:0x527b78,cop:0x52637d,club:0x54405f,home:0x777d88};
- const glassMat=mat(0x29465d,.24,.32),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
+ const glassMat=mat(0x29465d,.24,.32),windowMat=mat(0xffffff,.27,.3),roofMat=mat(0x41464c),doorMat=mat(0x24272a);
  for(const b of buildings){
   if(!bodyGroups.has(b.type))bodyGroups.set(b.type,[]);
   bodyGroups.get(b.type).push(b);
@@ -95,8 +95,8 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   const floors=Math.max(1,Math.floor((b.h-2.5)/3));
   for(let floor=0;floor<floors;floor++){
    const y=2.1+floor*3.0;
-   for(let x=-b.w/2+1.7;x<b.w/2-1;x+=3.05)windowPositions.push([b.x+x,y,b.z+b.d/2+.035],[b.x+x,y,b.z-b.d/2-.035]);
-   for(let z=-b.d/2+1.7;z<b.d/2-1;z+=3.05)windowPositions.push([b.x+b.w/2+.035,y,b.z+z],[b.x-b.w/2-.035,y,b.z+z]);
+   for(let x=-b.w/2+1.7;x<b.w/2-1;x+=3.05)windowPositions.push([b.x+x,y,b.z+b.d/2+.035,0],[b.x+x,y,b.z-b.d/2-.035,0]);
+   for(let z=-b.d/2+1.7;z<b.d/2-1;z+=3.05)windowPositions.push([b.x+b.w/2+.035,y,b.z+z,Math.PI/2],[b.x-b.w/2-.035,y,b.z+z,Math.PI/2]);
   }
  }
  const dummy=new THREE.Object3D();
@@ -139,11 +139,26 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   const railItems=[];for(const b of balconyItems){railItems.push({x:b.x,y:b.y,z:b.z,sx:b.sx,sy:b.sy,sz:.1},{x:b.x,y:b.y+.48,z:b.z+b.sz/2,sx:b.sx,sy:.85,sz:.1},{x:b.x,y:b.y+.48,z:b.z-b.sz/2,sx:b.sx,sy:.85,sz:.1});}
   addInstances(railItems,awningGeo,mat(0x555d63,.55,.55));
  }
+ // Spatial batches let the renderer cull windows outside the camera view.
  if(windowPositions.length){
-  const geo=new THREE.BoxGeometry(1.22,1.45,.09);
-  const inst=new THREE.InstancedMesh(geo,glassMat,windowPositions.length);
-  const obj=new THREE.Object3D();windowPositions.forEach((p,i)=>{obj.position.set(...p);obj.updateMatrix();inst.setMatrixAt(i,obj.matrix)});
-  inst.instanceMatrix.needsUpdate=true;inst.castShadow=false;inst.receiveShadow=true;city.add(inst);
+  const geo=new THREE.BoxGeometry(1.22,1.45,.09),cells=new Map(),obj=new THREE.Object3D();
+  for(const p of windowPositions){
+   const key=Math.floor(p[0]/108)+','+Math.floor(p[2]/108);
+   if(!cells.has(key))cells.set(key,[]);
+   cells.get(key).push(p);
+  }
+  const tints=[0x29465d,0x36546a,0x496576,0x536c78].map(c=>new THREE.Color(c));
+  for(const positions of cells.values()){
+   const inst=new THREE.InstancedMesh(geo,windowMat,positions.length);
+   positions.forEach(([x,y,z,rotation],i)=>{
+    obj.position.set(x,y,z);obj.rotation.set(0,rotation,0);obj.updateMatrix();
+    inst.setMatrixAt(i,obj.matrix);
+    const shade=Math.abs(Math.floor(x*17+y*31+z*13))%tints.length;
+    inst.setColorAt(i,tints[shade]);
+   });
+   inst.instanceMatrix.needsUpdate=true;inst.instanceColor.needsUpdate=true;
+   inst.castShadow=false;inst.receiveShadow=true;inst.computeBoundingSphere();city.add(inst);
+  }
  }
  const trunkMat=mat(0x59402a),leafMats=[mat(0x245b35),mat(0x327044),mat(0x416f3b)];
  const treePositions=[];

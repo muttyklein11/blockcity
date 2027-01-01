@@ -331,7 +331,7 @@ function updateCar(c,dt){
   const speed=Math.abs(forward),steer=clamp(speed/(bike?5:7),0,1);
   const steerRate=(bike?2.65:2.05)*(handbrake?1.28:1)*steer;
   c.a-=input.x*steerRate*dt*(forward<-.5?-1:1);
-  const grip=handbrake?(bike?.91:.965):(bike?.72:.83);
+  const grip=handbrake?(bike?.94:.975):clamp((bike?.66:.76)+speed*.002,.66,.88);
   lateral*=Math.pow(grip,dt*60);
   const nf=Math.sin(c.a),nz=Math.cos(c.a),nr=Math.cos(c.a),nrz=-Math.sin(c.a);
   c.vx=nf*forward+nr*lateral;c.vz=nz*forward+nrz*lateral;
@@ -541,4 +541,4 @@ document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspe
 function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(started&&!document.hidden)update(dt);render();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 /* revision tag: bump on every upload */
-{const v=document.createElement('div');v.textContent='REV 10 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}
+{const v=document.createElement('div');v.textContent='REV 11 • '+(window.BUILTIN?'built-in copy':'online');v.style.cssText='position:fixed;left:6px;bottom:4px;font-size:11px;opacity:.8;z-index:10;pointer-events:none';document.body.appendChild(v)}

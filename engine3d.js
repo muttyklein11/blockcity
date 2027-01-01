@@ -17,8 +17,14 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
  sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-180;sun.shadow.camera.right=180;sun.shadow.camera.top=180;sun.shadow.camera.bottom=-180;
  sun.shadow.camera.near=1;sun.shadow.camera.far=500;sun.shadow.bias=-.00025;sun.shadow.normalBias=.025;scene.add(sun);scene.add(sun.target);
  const city=new THREE.Group();scene.add(city);
- const mat=(color,roughness=.82,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
- const asphalt=mat(0x242a30),sidewalk=mat(0x777b79),grass=mat(0x315b38),line=mat(0xe4d39b),concrete=mat(0x777d80);
+ function surfaceTexture(base,fleck,count=900){
+  const c=document.createElement('canvas');c.width=128;c.height=128;
+  const x=c.getContext('2d');x.fillStyle='#'+base.toString(16).padStart(6,'0');x.fillRect(0,0,128,128);
+  for(let i=0;i<count;i++){const shade=Math.random()<.5?fleck:0xffffff;const a=.025+Math.random()*.12;x.globalAlpha=a;x.fillStyle='#'+shade.toString(16).padStart(6,'0');const w=1+Math.random()*3;x.fillRect(Math.random()*128,Math.random()*128,w,w)}
+  x.globalAlpha=1;const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(5,5);t.anisotropy=4;return t;
+ }
+ const mat=(color,roughness=.82,metalness=0,map=null)=>new THREE.MeshStandardMaterial({color,roughness,metalness,map});
+ const asphalt=mat(0xffffff,.96,0,surfaceTexture(0x242a30,0x8a9296,1500)),sidewalk=mat(0xffffff,.94,0,surfaceTexture(0x777b79,0xc1c2bb,1100)),grass=mat(0xffffff,1,0,surfaceTexture(0x315b38,0x71914d,1200)),line=mat(0xe4d39b),concrete=mat(0xffffff,.9,0,surfaceTexture(0x777d80,0xb8b9b5,700));
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(1900,1900),grass);ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;city.add(ground);
  const roadGeo=new THREE.BoxGeometry(14,.12,54),walkGeo=new THREE.BoxGeometry(20,.16,54);
  const roadMat=asphalt,walkMat=sidewalk;
@@ -63,7 +69,11 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   items.forEach((it,i)=>{dummy.position.set(it.x,it.y,it.z);dummy.rotation.set(0,0,0);dummy.scale.set(it.sx,it.sy,it.sz);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix)});
   inst.instanceMatrix.needsUpdate=true;inst.castShadow=true;inst.receiveShadow=true;city.add(inst);
  }
- for(const [type,items] of bodyGroups)addInstances(items.map(b=>({x:b.x,y:b.h/2,z:b.z,sx:b.w,sy:b.h,sz:b.d})),bodyGeo,mat(typeColors[type]||0x777d88,.88));
+ for(const [type,items] of bodyGroups){
+  const base=typeColors[type]||0x777d88;
+  const facade=mat(0xffffff,.9,0,surfaceTexture(base,0xe8e2d8,650));
+  addInstances(items.map(b=>({x:b.x,y:b.h/2,z:b.z,sx:b.w,sy:b.h,sz:b.d})),bodyGeo,facade);
+ }
  addInstances(roofItems,roofGeo,roofMat);addInstances(doorItems,bodyGeo,doorMat);
  addInstances(signItems,bodyGeo,mat(0x343b43,.5));addInstances(utilityItems,bodyGeo,concrete);
  if(windowPositions.length){
@@ -127,7 +137,7 @@ export function createBlockCityRenderer({canvas,buildings,blocks}){
   const sky=new THREE.Color().setRGB(.018+.60*day,.028+.70*day,.065+.80*day);
   scene.background=sky;scene.fog.color.copy(sky);scene.fog.near=145;scene.fog.far=air?850:560;
   const active=new Set();
-  for(const c of cars){if(Math.abs(c.x-target.x)>115||Math.abs(c.z-target.z)>115)continue;active.add(c);const g=get(c,'car');g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.a;g.visible=!c.dead}
+  for(const c of cars){if(Math.abs(c.x-target.x)>115||Math.abs(c.z-target.z)>115)continue;active.add(c);const g=get(c,'car');g.position.set(c.x,c.y||0,c.z);g.rotation.y=c.a;g.visible=!c.dead;if(g.userData.wheels)for(const w of g.userData.wheels)w.rotation.x-=((c.v||0)*.018)}
   for(const p of peds){if(Math.abs(p.x-target.x)>95||Math.abs(p.z-target.z)>95||p.state==='dead')continue;active.add(p);const g=get(p,'ped');g.position.set(p.x,0,p.z);g.rotation.y=p.a;g.visible=true}
   if(!player.car){active.add(player);const g=get(player,'ped');g.position.set(player.x,0,player.z);g.rotation.y=player.a;g.visible=true}
   clearMissing(active);

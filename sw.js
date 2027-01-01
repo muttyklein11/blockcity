@@ -1,4 +1,4 @@
-const CACHE='block-city-heat-rev10';
+const CACHE='block-city-heat-rev11';
 const CORE=['./','./index.html','./game.js','./manifest.webmanifest','./offline.html','./engine3d.js','./vendor/three.module.min.js'];
 self.addEventListener('install',event=>{event.waitUntil((async()=>{const c=await caches.open(CACHE);for(const path of CORE){try{await c.add(path)}catch(e){}}await self.skipWaiting()})())});
 self.addEventListener('activate',event=>{event.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('block-city-heat-')&&k!==CACHE)await caches.delete(k);await self.clients.claim()})())});
